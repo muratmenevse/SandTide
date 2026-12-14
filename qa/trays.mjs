@@ -27,5 +27,15 @@ try{
  await page.touchscreen.tap(62,572)
  const resent=await page.evaluate(()=>({available:qa.state().game.availableTrays,used:qa.state().game.occupied}))
  assert.deepEqual(resent,{available:4,used:1});assert.deepEqual(errors,[])
+ const empty=await page.evaluate(()=>{
+  qa.start(-1,{name:'Empty rack',rings:['P','GGG'],waves:['GGG','GGG']})
+  for(let i=0;i<3;i++)qa.move(false,i)
+  qa.advance(65)
+  for(let i=0;i<2;i++)qa.move(false,i)
+  qa.advance(45);qa.frame()
+  return qa.state().game.availableTrays
+ })
+ assert.equal(empty,0)
+ await page.screenshot({path:'/tmp/trays-empty.png'})
  console.log({counts,returned,resent})
 }finally{await browser.close();await server.close()}

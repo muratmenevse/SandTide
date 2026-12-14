@@ -1,5 +1,6 @@
 // Durations in seconds except haptic timings (ms). Distances in 440 × 800 game units.
 export const defaults = {
+ beltGap:0.38, beltShadow:25,
  packing:0.82, pickupEdge:0.08, suctionHz:1.44, suctionGlow:11, shade:0.22, highlight:0.24, tumble:0.39, slide:0.24,
  flow:25.2, ramp:1.5, spread:9, gravity:990, sparkle:0.18,
  bounce:0.16, wobble:3, dust:0.23, glint:0.14, pulse:0.12,

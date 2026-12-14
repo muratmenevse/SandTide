@@ -15,7 +15,6 @@ if(!levels[index])index=0
 let game:Game, key=0, drag:number|undefined, shake=-2, intensity=1
 let held:{i:number,stage:boolean,start:Point,pos:Point}|undefined
 let message='',until=0
-const trayStack={x:119,y:493}
 const trayReturns:{from:Point,at:number}[]=[]
 const effects:{x:number,y:number,u:number,v:number,life:number,color:string,ttl:number,spark:boolean}[]=[]
 function burst(p:Point,n:number,color:string,speed:number,ttl:number,spark=false){
@@ -161,6 +160,7 @@ function wheel(){
  }else star(220,272,13,'#ffdc67',4)
 }
 function conveyor(){
+ c.save();clipTrack()
  const rim=grad(0,65,0,412,'#bbdeff','#4166b1','#243971','#7b9ee4')
  circle(220,278,t.beltEdge,'#080e25')
  circle(220,272,t.beltEdge,rim);circle(220,272,t.beltEdge-4,'#121e3f')
@@ -175,7 +175,7 @@ function conveyor(){
   }
   c.restore()
  }
-
+ c.restore()
 }
 function trayShape(pos:Point,scale=1,heading=0){
  c.save();c.translate(pos.x,pos.y);c.rotate(heading);c.scale(scale,scale)
@@ -184,43 +184,72 @@ function trayShape(pos:Point,scale=1,heading=0){
  c.beginPath();c.ellipse(0,6,22,27,0,0,tau);fill('#7897b4');stroke('#aac1d5',1)
  c.restore()
 }
-function renderTrays(){
- const count=Math.max(0,game.availableTrays)
- for(let i=0;i<count;i++){
-  const y=trayStack.y-i*4
-  c.beginPath();c.ellipse(trayStack.x,y,25,7.5,0,0,tau);fill('#7897b4');stroke('#b2c7dd',1)
-  c.beginPath();c.ellipse(trayStack.x,y-1,20,4.5,0,0,tau);fill('#7897b4')
+function shelvedTray(p:Point,angle:number,full:boolean){
+ c.save();c.translate(p.x,p.y);c.rotate(angle)
+ const half=(t.beltEdge-t.wheelRadius)/2-2
+ if(full){
+  rect(-half,-5,half*2,11,4,'#0b162f')
+  rect(-half,-5,half*2,9.5,4,'#52729d')
+  rect(-half,-5,half*2,7,3.5,'#91b4da')
+  rect(-half+3,-4,half*2-6,1.5,.75,'#d3eaff')
+ }else{
+  rect(-half,-2,half*2,4,2,'#14254699')
  }
+ c.restore()
+}
+function renderTrays(){
+ const {start,end}=trackEnds()
+ const slots=game.belt.length
+ const angle=(i:number)=>end+(start-end)*(i+.5)/slots
+ const shelf=(i:number)=>polar(angle(i),(t.beltEdge+t.wheelRadius)/2)
+ const count=Math.max(0,game.availableTrays)
+ for(let i=0;i<slots;i++)shelvedTray(shelf(i),angle(i),i<count)
+ let slot=count+game.returningTrays.length
  for(let i=trayReturns.length-1;i>=0;i--){
   const item=trayReturns[i],q=progress((game.clock-item.at)/t.trayReturnTime)
   if(q>=1){trayReturns.splice(i,1);continue}
-  const p=mix(item.from,trayStack,ease(q))
-  p.y-=16*Math.sin(pi*q)
-  trayShape(p,t.beltBottleScale-.3*ease(q))
+  const target=shelf(--slot),a=angle(slot)
+  const p=mix(item.from,target,ease(q))
+  p.y-=Math.min(16,Math.abs(item.from.x-target.x)*.2)*Math.sin(pi*q)
+  c.save();c.globalAlpha=ease(q*3)
+  const fold=ease((q-.55)/.45)
+  c.save();c.translate(p.x,p.y);c.rotate((a-pi)*fold);c.scale(1,1-.7*fold)
+  c.globalAlpha*=1-fold
+  trayShape({x:0,y:-4},t.beltBottleScale);c.restore()
+  c.globalAlpha*=fold;shelvedTray(p,a,true);c.restore()
  }
 }
+// Leave room for half a tray on either side of the hidden segment.
+function trackEnds(){
+ const clearance=Math.atan2(30*t.beltBottleScale,radius)
+ const end=exitAngle-clearance
+ return {end,start:end+Math.min(t.beltGap,t.landingOffset)}
+}
+function clipTrack(){
+ const {start,end}=trackEnds()
+ const edge=t.beltEdge-17
+ const point=(a:number,r:number):[number,number]=>[220+r*Math.cos(a),272+r*Math.sin(a)]
+ c.beginPath();c.moveTo(220,272);c.lineTo(...point(start,edge))
+ c.quadraticCurveTo(...point(start,t.beltEdge+3),...point(start+.12,t.beltEdge+4))
+ c.arc(220,272,360,start+.12,end+tau-.12)
+ c.lineTo(...point(end-.12,t.beltEdge+4))
+ c.quadraticCurveTo(...point(end,t.beltEdge+3),...point(end,edge))
+ c.closePath();c.clip()
+}
 function gates(){
- c.save();c.translate(exitGate.x,exitGate.y);c.rotate(exitAngle+pi/2)
- // Feather the track into the opening without placing a solid housing over it.
- const shade=c.createLinearGradient(-43,0,43,0)
- shade.addColorStop(0,'#15213e00');shade.addColorStop(.36,'#101a33bb')
- shade.addColorStop(.5,'#0a142ce8');shade.addColorStop(.64,'#101a33bb')
- shade.addColorStop(1,'#15213e00')
- rect(-43,-43,86,86,20,shade)
- // Two small fabric edges sit on the inside and outside of the conveyor.
- for(const side of [-1,1]){
-  c.save();c.scale(1,side)
-  c.beginPath();c.moveTo(-17,23);c.quadraticCurveTo(-4,17,14,24)
-  c.lineTo(14,32);c.quadraticCurveTo(-4,28,-17,32);c.closePath()
-  fill(grad(0,18,0,15,'#526786','#263954','#1a2943'))
-  c.beginPath();c.moveTo(-16,24);c.quadraticCurveTo(-4,19,13,25);stroke('#8ba3c966',1)
-  for(const x of [-10,-3,4,11]){
-   c.beginPath();c.moveTo(x,24);c.lineTo(x-1,30);stroke('#0b172b66',1)
-  }
+ const {start,end}=trackEnds()
+ if(start===end)return
+ c.save();clipTrack()
+ for(const [a,dir] of [[end,-1],[start,1]]){
+  c.save();c.translate(220,272);c.rotate(a);c.scale(1,dir)
+  const depth=t.beltShadow
+  const shade=c.createLinearGradient(0,0,0,depth)
+  shade.addColorStop(0,'#03091cf5');shade.addColorStop(.35,'#050d2399');shade.addColorStop(1,'#050d2300')
+  c.beginPath();c.arc(0,0,t.beltEdge+6,0,pi/2);c.arc(0,0,t.wheelRadius+1,pi/2,0,true)
+  c.closePath();fill(shade)
   c.restore()
  }
  c.restore()
- const caption=polar(exitAngle,220)
 }
 function bottle(b:Bottle,pos:Point,mounted:boolean,scale=1,heading?:number){
  const age=game.clock-b.last,p=b.pop<0?0:(game.clock-b.pop)/t.popTime
@@ -353,7 +382,10 @@ function renderBelt(){
   }
   c.save()
   const leaving=b.pop<0&&b.charge>0&&game.clock>=b.boardAt
-  if(leaving)c.globalAlpha=1-ease((game.clock-b.exitAt+t.exitFade)/t.exitFade)
+  if(leaving){
+   clipTrack()
+   if(game.clock>=b.exitAt)c.globalAlpha=0
+  }
   trayShape(p,scale,heading)
   bottle(b,p,game.clock>=b.boardAt,scale,heading)
   c.restore()
