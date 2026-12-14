@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover,user-scalable=no">
+<title>Sand Tide</title>
+<style>*{box-sizing:border-box;touch-action:manipulation}body{color:#fff;background:radial-gradient(at 50% 40%,#233775,#101735 55%,#080e22);place-items:center;height:100dvh;margin:0;font:700 16px system-ui;display:grid;overflow:hidden}canvas{touch-action:none;cursor:grab;width:min(100vw,55dvh);height:min(181.818vw,100dvh);display:block}canvas:active{cursor:grabbing}dialog{color:#fff;background:#17254b;border:1px solid #5974aa;border-radius:26px;width:min(360px,94vw);max-height:85dvh;padding:24px}dialog::backdrop{background:#050a21ab}button{font:inherit;color:#fff;cursor:pointer;background:#314875;border:none;border-radius:14px;width:100%;margin-top:10px;padding:12px}label{justify-content:space-between;align-items:center;padding:10px 0;display:flex}input{accent-color:#5aead7;width:22px;height:22px}button:last-child{color:#142444;background:#51e6d0}summary{cursor:pointer;color:#a4cfff;padding:12px 0}#panel label{font-size:13px}#panel input{width:85px;height:30px}select,details input{width:100%;height:40px;font:inherit;color:#fff;background:#0b1734;border:1px solid #6585bc;border-radius:9px;padding:8px}details{font-weight:500;line-height:1.45}#error{color:#ffcd80}details label{display:block}</style>  <script type="module" crossorigin src="/assets/index-DU53ioqz.js"></script>
+</head>
+<body><canvas width="880" height="1600" aria-label="Send delivery bottles with 1, 2, 3. Send staged bottles with Q, W, E, R, T. Turn the wheel with arrow keys. Space opens settings."></canvas>
+<dialog><h2>Settings</h2>
+<select aria-label="Level"></select>
+<details><summary>How to play</summary>Tap a delivery to land on the belt just after the covered OUT opening. Unfinished bottles pass under the OUT cover and return to staging. Each bottle has a limited suction count. At zero, it disappears. A bottle that finds no matching sand after one lap returns to staging. Send it back when there is belt space. The staging row holds returned bottles. Five reusable trays limit the belt to five bottles. Empty trays return to the stack beside OUT. Keep staging space free for returns. Match the bright outer ring first. Turn the wheel to bring matching sand against the outer wall near the nozzle. A bottle facing a matching section can reach all remaining sand in that section. If all five slots are stuck, retry the level.</details>
+<details><summary>Level designer</summary>
+P pink · G gold · M mint · B blue · V violet · O orange
+<p>Separate rings and deliveries with spaces. Each letter supplies one bottle. Supply two bottles for each sand sector.</p>
+<label>Rings, outside first (1–6 letters each)<input id="rings" maxlength="36"></label>
+<label>Deliveries (1–3 letters each)<input id="waves" maxlength="60"></label>
+<div id="error" role="alert"></div><button id="apply">Check and play</button></details>
+<label>Sound<input id="sound" type="checkbox"></label><label>Haptics<input id="touch" type="checkbox"></label>
+<button id="debug">Game Feel · Debug</button>
+<button id="restart">Restart level</button><button id="resume">Resume</button></dialog>
+<aside hidden id="debugPanel" style="position:fixed;top:1vh;right:1vw;width:230px;padding:12px;max-height:56dvh;overflow:auto;background:#132349ed;border-radius:16px">
+<button id="hide" style="position:sticky;top:0">Close debug panel</button><div id="panel"></div><button id="reset">Reset tuning</button></aside></body></html>
