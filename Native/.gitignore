@@ -1,0 +1,6 @@
+Build/
+xcuserdata/
+*.xcuserstate
+
+# Firebase app configuration is supplied locally.
+Game/GoogleService-Info.plist

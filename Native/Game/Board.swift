@@ -1,0 +1,399 @@
+import UIKit
+
+extension SIMD2 where Scalar==Float {
+    var point: CGPoint {CGPoint(x:CGFloat(x),y:CGFloat(y))}
+}
+let hub = V(220,272)
+let palette = [UIColor(red:0.255,green:0.73,blue:1,alpha:1),UIColor(red:1,green:0.322,blue:0.522,alpha:1),
+               UIColor(red:1,green:0.74,blue:0.18,alpha:1),UIColor(red:0.14,green:0.89,blue:0.61,alpha:1)]
+final class Board: UIView {
+    private let hub = V(220,272)
+    var level: Level! {didSet {wallRevision = -1}}
+    static let logicalHeight:CGFloat = 822
+    private var wallRevision = -1
+    var coinBalance = 0
+    var winCoins = 0
+    var rescueCost = 75
+    var rewardedRescueAvailable = false
+    var rewardedWinAvailable = false
+    var canAffordRescue:Bool {coinBalance >= rescueCost}
+    private let gold = UIColor(red:1,green:0.78,blue:0.27,alpha:1)
+    private let dockInk = UIColor(red:0.065,green:0.12,blue:0.23,alpha:1)
+    private let dockEdge = UIColor(red:0.27,green:0.42,blue:0.60,alpha:1)
+    static let previewY:Float = 775
+    private var walls:UIImage?
+    private func dividerPath(_ g:Level)->UIBezierPath {
+        let path = UIBezierPath()
+        path.lineCapStyle = .round
+        if g.illustrated {
+            // Join crossings between adjacent cells, keeping junctions connected.
+            let n = Level.n
+            let offsets = [V(0,-0.775),V(0.775,0),V(0,0.775),V(-0.775,0)]
+            for i in 0..<(g.chamber.count-n-1) where g.chamber[i]>0 {
+                let a = g.chamber[i]
+                if a==g.chamber[i+1] && a==g.chamber[i+n] && a==g.chamber[i+n+1] {continue}
+                let ids = [a,g.chamber[i+1],g.chamber[i+n+1],g.chamber[i+n],a]
+                let center = Level.point(i)+V(repeating:0.775)
+                let edges = (0..<4).filter {ids[$0] != ids[$0+1] && ids[$0+1]>0 && ids[$0]>0}
+                if edges.count==2 {
+                    path.move(to:(center+offsets[edges[0]]).point)
+                    path.addLine(to:(center+offsets[edges[1]]).point)
+                } else {
+                    for e in edges {
+                        path.move(to:center.point)
+                        path.addLine(to:(center+offsets[e]).point)
+                    }
+                }
+            }
+        } else {
+            for side in g.colors.indices {
+                let radial = unit((Float(side)+0.5)*g.span-tau/4)
+                path.move(to:(radial*23).point)
+                path.addLine(to:(radial*126).point)
+            }
+        }
+        return path
+    }
+    private func drawWalls(_ g:Level) {
+        if wallRevision != g.wallRevision {
+            wallRevision = g.wallRevision
+            let path = dividerPath(g)
+            walls = path.isEmpty ? nil : UIGraphicsImageRenderer(size:CGSize(width:264,height:264)).image { image in
+                let context = image.cgContext
+                context.translateBy(x:132,y:132)
+                UIColor(red:0.13,green:0.18,blue:0.25,alpha:1).setStroke()
+                path.lineWidth = 7
+                path.stroke()
+                UIColor(red:0.51,green:0.58,blue:0.68,alpha:1).setStroke()
+                path.lineWidth = 5.2
+                path.stroke()
+
+                context.addPath(path.cgPath.copy(strokingWithWidth:3.3,lineCap:.round,lineJoin:.round,miterLimit:2))
+                context.clip()
+                let silver = [
+                    UIColor(white:0.96,alpha:1).cgColor,
+                    UIColor(red:0.65,green:0.73,blue:0.82,alpha:1).cgColor,
+                    UIColor.white.cgColor,
+                    UIColor(red:0.76,green:0.81,blue:0.87,alpha:1).cgColor
+                ]
+                if let sheen = CGGradient(colorsSpace:CGColorSpaceCreateDeviceRGB(),
+                                          colors:silver as CFArray,locations:[0,0.39,0.61,1]) {
+                    context.drawLinearGradient(sheen,start:CGPoint(x:-100,y:-120),end:CGPoint(x:100,y:120),
+                                               options:[.drawsBeforeStartLocation,.drawsAfterEndLocation])
+                }
+            }
+        }
+        local(hub,g.rotation,(18+g.t.sandSpan)/126){walls?.draw(in:box(.zero,264,264))}
+    }
+    var quick = true
+    private let art = ["B","P"].map { prefix in (0...10).map { UIImage(named:prefix+String($0))! } }
+    private let tray = UIImage(named:"Tray")!
+    private var ctx:CGContext {UIGraphicsGetCurrentContext()!}
+    private func box(_ p:V,_ w:Float,_ h:Float)->CGRect {
+        CGRect(x:CGFloat(p.x-w/2),y:CGFloat(p.y-h/2),width:CGFloat(w),height:CGFloat(h))
+    }
+    private func pill(_ p:V,_ w:Float,_ h:Float,_ color:UIColor,_ radius:CGFloat=3){
+        color.setFill();UIBezierPath(roundedRect:box(p,w,h),cornerRadius:radius).fill()
+    }
+    private func text(_ s:String,_ p:V,_ size:Float,_ color:UIColor = .white){
+        let attrs:[NSAttributedString.Key:Any] = [.font:UIFont.monospacedDigitSystemFont(ofSize:CGFloat(size),weight:.heavy),.foregroundColor:color]
+        let str = s as NSString, bounds = str.size(withAttributes:attrs)
+        str.draw(at:CGPoint(x:p.point.x-bounds.width/2,y:p.point.y-bounds.height/2),withAttributes:attrs)
+    }
+    private func local(_ p:V,_ angle:Float,_ scale:Float = 1,_ draw:()->Void){
+        ctx.saveGState();ctx.translateBy(x:CGFloat(p.x),y:CGFloat(p.y));ctx.rotate(by:CGFloat(angle))
+        ctx.scaleBy(x:CGFloat(scale),y:CGFloat(scale));draw();ctx.restoreGState()
+    }
+    var look = UserDefaults.standard.object(forKey:"animalStyle") as? Int ?? 3
+    func sipper(_ s:Int,_ design:Int,_ b:Bottle?)->Sipper {
+        Sipper(style:2,power:b?.suction ?? 0,
+               phase:(b?.age ?? 0)*tau*level.t.suctionHz,tint:palette[s],aim:b?.aim ?? 0)
+    }
+    private func bottle(_ s:Int,_ left:Int,_ p:V,_ scale:Float,_ a:Float=0,_ b:Bottle?=nil,design:Int=0,capacity:Int?=nil){
+        let t = level.t
+        local(p,a,scale){
+            let total = b?.capacity ?? capacity ?? left
+            let fill = b?.fill ?? clamp(1-Float(left)/Float(total))
+            let image = art[s%2][Int(fill*10)]
+            let shape = sipper(s,b?.design ?? design,b)
+            let now = level.time
+            shape.draw(image,fill:fill,capacity:total,time:now,bottle:b,flights:level.flights,duration:t.flightTime)
+            // Count one display unit at the trunk and one when the flight lands.
+            var displayedLeft = left*2
+            if let b, b.pending>0 {
+                displayedLeft += b.pending*2
+                for flight in level.flights where flight.b === b && now-flight.at>=t.flightTime*Flight.trunkEntry {
+                    displayedLeft -= 1
+                }
+            }
+            let age = level.time-(b?.last ?? -10)
+            let pulse = 1+t.pulse*sin(.pi*clamp(age/t.pulseTime))
+            if age<0.11 {text("✦",shape.mouth+V(10,0),12)}
+            if shape.style != 0 {
+                local(V(33,5),-a) {
+                    pill(.zero,displayedLeft>=100 ? 34:26,19,palette[s],9.5)
+                    pill(.zero,displayedLeft>=100 ? 31:23,16,UIColor(red:0.035,green:0.08,blue:0.18,alpha:1),8)
+                    text(String(displayedLeft),.zero,13*pulse)
+                }
+                return
+            }
+            local(V(0,12),-a){
+                ctx.setShadow(offset:.zero,blur:4,color:UIColor.black.cgColor)
+                text(String(displayedLeft),.zero,18*pulse)
+            }
+        }
+    }
+    var showBeam = false
+    private func drawBeams(_ g:Level) {
+        guard showBeam, g.illustrated, !g.ended else {return}
+        let scale = (18+g.t.sandSpan)/126
+        for b in g.belt where b.launchWait<=0 && b.age>=g.t.jumpTime && b.left>0 && b.angle<g.departure {
+            local(hub,b.angle,scale) {
+                UIBezierPath(ovalIn:box(.zero,252,252)).addClip()
+                let pivot = CGFloat(g.beam.pivot)
+                ctx.translateBy(x:pivot,y:0)
+                ctx.rotate(by:CGFloat(b.aim))
+                ctx.translateBy(x:-pivot,y:0)
+                let tint = palette[b.side]
+                // Use the pickup coordinate system with the positive X axis toward the trunk.
+                for fraction:Float in [1,0.7,0.4,0.15] {
+                    let near = g.beam.width(at:g.beam.pivot)
+                    let path = UIBezierPath()
+                    path.move(to:V(g.beam.pivot,-near).point)
+                    let angle = CGFloat(atan(g.beam.slope))
+                    let radius = CGFloat(g.beam.radius)
+                    path.addArc(withCenter:CGPoint(x:CGFloat(g.beam.capCenter),y:0),radius:radius,
+                                startAngle:angle - .pi/2,endAngle:.pi/2-angle,clockwise:false)
+                    path.addLine(to:V(g.beam.pivot,near).point)
+                    path.close()
+                    path.apply(CGAffineTransform(scaleX:1,y:CGFloat(fraction)))
+                    tint.withAlphaComponent(fraction==1 ? 0.16:0.08).setFill()
+                    path.fill()
+                    if fraction==1 {
+                        UIColor.black.withAlphaComponent(0.55).setStroke()
+                        path.lineWidth = 2.6
+                        path.stroke()
+                        UIColor.white.withAlphaComponent(0.95).setStroke()
+                        path.lineWidth = 1.1
+                        path.stroke()
+                    }
+                }
+            }
+        }
+        local(hub,g.rotation,scale) {
+            for p in g.pickups {pill(p,2.6,2.6,.white)}
+        }
+    }
+    private func drawStaging(_ g:Level){
+        let frame = UIBezierPath(roundedRect:box(V(220,570),412,99),cornerRadius:24)
+        dockInk.setFill()
+        frame.fill()
+        dockEdge.setStroke()
+        frame.lineWidth = 1.4
+        frame.stroke()
+        let slotWidth:Float = g.stage.count==6 ? 62:72
+        for i in g.stage.indices {
+            let position = g.stagePosition(i)
+            let reserved = i==5
+            let outline = UIBezierPath(roundedRect:box(position,slotWidth,82),cornerRadius:16)
+            UIColor(red:0.13,green:0.21,blue:0.36,alpha:1).setFill()
+            outline.fill()
+            (reserved ? gold:dockEdge).setStroke()
+            outline.lineWidth = 1.6
+            if g.stage[i]==nil {outline.setLineDash([3,4],count:2,phase:0)}
+            outline.stroke()
+        }
+    }
+    private func drawDeliveryRows(_ g:Level){
+        func panel(at y:Float,height:Float,alpha:CGFloat){
+            let frame = UIBezierPath(roundedRect:box(V(220,y),412,height),cornerRadius:18)
+            dockInk.withAlphaComponent(alpha).setFill()
+            frame.fill()
+            dockEdge.withAlphaComponent(alpha).setStroke()
+            frame.lineWidth = 1.4
+            frame.stroke()
+        }
+        panel(at:680,height:88,alpha:1)
+        panel(at:Self.previewY,height:82,alpha:0.82)
+        let incoming = g.upcoming
+        text(incoming.isEmpty ? "LAST DELIVERY":"UP NEXT",V(220,743),12,
+             UIColor(red:0.62,green:0.75,blue:0.90,alpha:1))
+        if incoming.isEmpty {
+            text("—",V(220,Self.previewY),16,dockEdge)
+            return
+        }
+        for item in incoming {
+            let p = V(Level.dock(item.slot).x,Self.previewY+6)
+            pill(p,78,62,UIColor(red:0.095,green:0.15,blue:0.26,alpha:1),14)
+            ctx.saveGState()
+            ctx.setAlpha(0.64)
+            bottle(item.color,item.capacity,p,0.72)
+            ctx.restoreGState()
+        }
+        text("↑",V(390,Self.previewY+4),18,dockEdge)
+    }
+
+    override func draw(_ rect:CGRect) {
+        let g = level!,t = g.t
+        ctx.scaleBy(x:bounds.width/440,y:bounds.height/Self.logicalHeight)
+        drawBeams(g)
+        drawWalls(g)
+        let end = Level.bridge-t.beltGap/2
+        let steel = UIColor(red:0.57,green:0.71,blue:0.86,alpha:1)
+        for i in 0..<80 {
+            let a = g.orbit+Float(i)*tau/80
+            let delta = wrapped(a-end)
+            if delta > -0.03 && delta<t.beltGap+0.03 {continue}
+            local(hub+unit(a)*t.beltRadius,a){
+                if i%4==0 {
+                    for sign:Float in [-1,1] {
+                        local(V(2.6*sign,0),-sign*0.65){pill(.zero,7.8,2.3,steel)}
+                    }
+                } else {pill(.zero,15,1.8,steel.withAlphaComponent(0.29))}
+            }
+        }
+        func slot(_ i:Int)->Float {end+t.beltGap*(Float(i)+0.5)/5}
+        for i in 0..<5 {
+            let a = slot(i)
+            local(hub+unit(a)*184.5,a) {
+                pill(.zero,44,9,UIColor.black.withAlphaComponent(0.23))
+                if i<g.available {
+                    pill(.zero,44,9,steel);pill(V(0,-3),38,1.4,.white)
+                }
+            }
+        }
+        for (i,item) in g.returns.enumerated(){
+            let f = ease((g.time-item.at)/t.trayReturnTime),a = slot(g.available+i)
+            let pos = hub+unit(item.angle)*t.beltRadius*(1-f)+unit(a)*184.5*f
+            local(pos,a){tray.draw(in:box(.zero,56,76-63*f))}
+        }
+        text("LEVEL  "+String(g.number),V(111,22),15,steel)
+        text(String(g.mass.filter{$0==0}.count)+" / "+String(g.mass.count),V(111,44),18)
+        if g.illustrated {
+            text(Level.title(g.number),V(216,31),16,.white)
+        } else {for i in 1...t.campaign.count {
+            let active = i==g.number
+            pill(V(220+Float(i-3)*17,32),active ? 13:9,active ? 13:9,
+                 active ? .systemYellow : i<g.number ? .systemMint : steel.withAlphaComponent(0.42),7)
+        }}
+        text(String(g.belt.count)+" / 5",V(321,44),18,.systemMint)
+        pill(V(321,17),83,24,dockInk,12)
+        pill(V(289,17),14,14,gold,7)
+        text("✦",V(289,17),10,dockInk)
+        text(String(coinBalance),V(327,17),14,gold)
+        drawStaging(g)
+        drawDeliveryRows(g)
+        for (i,item) in g.delivered.enumerated() {
+            guard let s = item else {continue}
+            let dock = Level.dock(i)
+            pill(dock,82,72,UIColor(red:0.13,green:0.21,blue:0.36,alpha:1),17)
+            bottle(s,g.sizes[i],dock,t.deliveryScale,design:g.designs[i])
+        }
+        for (i,item) in g.stage.enumerated(){
+            guard let b = item else {continue}
+            let f = ease(b.age/t.returnTime)
+            let start = hub+unit(b.angle)*t.beltRadius
+            let target = g.stagePosition(i)
+            let pos = start+(target-start)*f-V(0,22*sin(.pi*f))
+            let scale = (t.beltBottleScale+(t.storageScale-t.beltBottleScale)*f)*(g.stage.count==6 ? 0.82:1)
+            bottle(b.side,b.left,pos,scale,wrapped(b.angle-tau/4)*(1-f),design:b.design,capacity:b.capacity)
+        }
+        for b in g.belt {
+            if b.launchWait>0 {
+                bottle(b.side,b.left,b.origin,0.55,design:b.design,capacity:b.capacity)
+                continue
+            }
+            let f = ease(b.age/t.jumpTime),u = unit(b.angle)
+            let p = b.origin*(1-f)+(hub+u*t.beltRadius)*f-V(0,16*sin(.pi*f))
+            let angle = wrapped(b.angle-tau/4)*f
+            let pop = b.pop<0 ? 0 : clamp((g.time-b.pop)/t.popTime)
+            let originScale:Float = b.origin.y==498 ? 0.55 : t.deliveryScale
+            let scale = (originScale*(1-f)+t.beltBottleScale*f)*(1-ease((pop-0.44)/0.56))
+            ctx.saveGState()
+            if g.underBridge(b.angle) {
+                // Occlude the rider and its tray together behind the fixed plates.
+                let visible = UIBezierPath(rect:CGRect(x:0,y:0,width:440,height:800))
+                visible.move(to:hub.point)
+                visible.addLine(to:(hub+unit(end)*320).point)
+                visible.addLine(to:(hub+unit(end+t.beltGap)*320).point)
+                visible.close()
+                visible.usesEvenOddFillRule = true
+                visible.addClip()
+            }
+            if scale>0.01 {
+                local(p,angle,scale){tray.draw(in:box(.zero,72,96))}
+                let d = 0.17*sin(2*tau*min(pop,0.5))
+                local(p,0){ctx.scaleBy(x:CGFloat(1+d),y:CGFloat(1-d));bottle(b.side,b.left,.zero,scale,angle,b)}
+            }
+            ctx.restoreGState()
+            if pop>0 {
+                let r = (g.won==nil ? Float(40):65)*sqrt(pop)
+                for i in 0..<Int(t.sparks) {
+                    let q = p+unit(Float(i)*2.4)*r*(1+0.22*sin(Float(i)*17))
+                    let size:Float = (i%3==0 ? 8:4)*(1-pop)
+                    pill(q,size,size,i%2==0 ? .systemYellow : .white)
+                }
+            }
+        }
+        for f in g.flights {
+            let b = f.b, a = b.angle, u = unit(a), v = V(-u.y,u.x)
+            let from = atan2(f.from.y,f.from.x), delta = wrapped(a-from)
+            let progress = (g.time-f.at)/t.flightTime
+            let shape = sipper(b.side,b.design,b)
+            let tip = shape.mouth*t.beltBottleScale
+            for j in -2...2 {
+                let q = clamp(progress+Float(j)*0.016*sin(.pi*progress))
+                if q>=Flight.trunkEntry {continue}
+                let travel = q/Flight.trunkEntry
+                let length = hypot(f.from.x,f.from.y)
+                let mouthRadius = t.beltRadius+tip.y
+                // Accelerate along the arc while lifting toward the lip.
+                // Keep the stream narrow where it meets the trunk.
+                let lift = ease(travel*1.32)
+                let sweep = travel*travel*(2-travel)
+                let fan = sin(.pi*travel)
+                let theta = from+delta*sweep-0.09*fan
+                let spread = Float(j)*1.3+1.4*sin(7*q+f.at*37)
+                let depth = length+(mouthRadius-length)*lift+spread*fan
+                let pos = hub+unit(theta)*depth-v*(tip.x*sweep)
+                let size = 2.4*t.grainScale
+                pill(pos,size,size,j==0 ? .white:palette[b.side])
+            }
+        }
+        let hint:String
+        if g.available==0 {hint = "Wait for a tray to return"}
+        else if let artHint = g.artHint {hint = artHint}
+        else if g.stage.contains(where:{$0 != nil}) {hint = "Tap a parked elephant to send it again"}
+        else if g.delivered.compactMap({$0}).count>1 {hint = "Choose an elephant"}
+        else if g.belt.isEmpty {hint = g.number==1 ? "Tap the elephant to start" : "Tap an elephant or turn the wheel"}
+        else {hint = "Turn the wheel to match the sand"}
+        if !g.ended {text(hint,V(220,506),15)}
+        if let ended = g.won ?? g.lost {
+            let f = clamp((g.time-ended-0.22)/t.cardTime)
+            let y = 356+650*pow(1-f,3)-23*sin(.pi*f)
+            let last = g.number==Campaign.count, win = g.won != nil
+            let offerRescue = !win && g.canRescue
+            let offerBonus = win && winCoins>0 && rewardedWinAvailable
+            let extra = offerRescue || offerBonus
+            pill(V(220,y),324,extra ? 262:220,UIColor(red:0.09,green:0.16,blue:0.32,alpha:0.98),28)
+            text(win ? "✦   ★   ✦" : "\(g.stage.count) / \(g.stage.count)",V(220,y-83),28,win ? .systemYellow : .systemOrange)
+            text(win ? (last ? "Journey complete!" : Level.title(g.number)+" clear!") : "Staging full",V(220,y-45),g.art == .watermelon ? 24:27)
+            if win && winCoins>0 {text("+\(winCoins) coins",V(220,y-12),17,gold)}
+            if offerRescue {
+                text("+1 staging slot for this run",V(220,y-12),15,.white)
+                pill(V(220,y+16),258,46,gold,15)
+                text(canAffordRescue ? "Continue  ·  \(rescueCost) coins" : "Get \(rescueCost) coins to continue",V(220,y+16),17,dockInk)
+                if rewardedRescueAvailable {
+                    text("Free video rescue",V(220,y+56),15,.systemMint)
+                }
+            }
+            if offerBonus {
+                pill(V(220,y+16),258,46,gold,15)
+                text("Watch video  ·  +\(winCoins)",V(220,y+16),18,dockInk)
+            }
+            let buttonY = y+(extra ? 94:55)
+            pill(V(220,buttonY),236,48,.systemMint,18)
+            text(win ? (last ? "Replay finale" : "Next level") : "Try again",V(220,buttonY),20,.black)
+        }
+    }
+}

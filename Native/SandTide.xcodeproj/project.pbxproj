@@ -1,0 +1,29 @@
+// !$*UTF8*$!
+{
+ archiveVersion = 1;
+ objectVersion = 77;
+ objects = {
+ A00000000000000000000001 = {isa = PBXProject; buildConfigurationList = A00000000000000000000002; compatibilityVersion = "Xcode 16.0"; developmentRegion = en; knownRegions = (en, Base); mainGroup = A00000000000000000000003; productRefGroup = A00000000000000000000004; targets = (A00000000000000000000005); packageReferences = (A00000000000000000000015,A00000000000000000000019); };
+ A00000000000000000000002 = {isa = XCConfigurationList; buildConfigurations = (A00000000000000000000006,A00000000000000000000007); defaultConfigurationName = Release; };
+ A00000000000000000000003 = {isa = PBXGroup; children = (A00000000000000000000008,A00000000000000000000004); sourceTree = "<group>"; };
+ A00000000000000000000004 = {isa = PBXGroup; name = Products; children = (A00000000000000000000009); sourceTree = "<group>"; };
+ A00000000000000000000005 = {isa = PBXNativeTarget; buildConfigurationList = A00000000000000000000010; buildPhases = (A00000000000000000000011,A00000000000000000000016,A00000000000000000000012); packageProductDependencies = (A00000000000000000000017,A00000000000000000000020); fileSystemSynchronizedGroups = (A00000000000000000000008); name = SandTide; productName = SandTide; productReference = A00000000000000000000009; productType = "com.apple.product-type.application"; };
+ A00000000000000000000006 = {isa = XCBuildConfiguration; name = Debug; buildSettings = {SDKROOT = iphoneos; IPHONEOS_DEPLOYMENT_TARGET = 17.0; SWIFT_VERSION = 5.0; SWIFT_OPTIMIZATION_LEVEL = "-Onone";}; };
+ A00000000000000000000007 = {isa = XCBuildConfiguration; name = Release; buildSettings = {SDKROOT = iphoneos; IPHONEOS_DEPLOYMENT_TARGET = 17.0; SWIFT_VERSION = 5.0; SWIFT_OPTIMIZATION_LEVEL = "-O";}; };
+ A00000000000000000000008 = {isa = PBXFileSystemSynchronizedRootGroup; path = Game; sourceTree = "<group>"; };
+ A00000000000000000000009 = {isa = PBXFileReference; explicitFileType = wrapper.application; path = SandTide.app; sourceTree = BUILT_PRODUCTS_DIR; };
+ A00000000000000000000010 = {isa = XCConfigurationList; buildConfigurations = (A00000000000000000000013,A00000000000000000000014); defaultConfigurationName = Release; };
+ A00000000000000000000011 = {isa = PBXSourcesBuildPhase; files = (); };
+ A00000000000000000000012 = {isa = PBXResourcesBuildPhase; files = (); };
+ A00000000000000000000013 = {isa = XCBuildConfiguration; name = Debug; buildSettings = {PRODUCT_NAME = SandTide; ALWAYS_SEARCH_USER_PATHS = NO; CODE_SIGN_STYLE = Automatic; DEVELOPMENT_TEAM = 7B7JE4597H; PRODUCT_BUNDLE_IDENTIFIER = com.muratmenevse.sandtide.native; TARGETED_DEVICE_FAMILY = 1; GENERATE_INFOPLIST_FILE = YES; INFOPLIST_FILE = AdMobInfo.plist; OTHER_LDFLAGS = ("$(inherited)", "-ObjC"); INFOPLIST_KEY_CFBundleDisplayName = "Sand Tide"; INFOPLIST_KEY_UILaunchScreen_Generation = YES; INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait; INFOPLIST_KEY_UIStatusBarHidden = YES; MARKETING_VERSION = 0.1; CURRENT_PROJECT_VERSION = 1; }; };
+A00000000000000000000014 = {isa = XCBuildConfiguration; name = Release; buildSettings = {PRODUCT_NAME = SandTide; ALWAYS_SEARCH_USER_PATHS = NO; CODE_SIGN_STYLE = Automatic; DEVELOPMENT_TEAM = 7B7JE4597H; PRODUCT_BUNDLE_IDENTIFIER = com.muratmenevse.sandtide.native; TARGETED_DEVICE_FAMILY = 1; GENERATE_INFOPLIST_FILE = YES; INFOPLIST_FILE = AdMobInfo.plist; OTHER_LDFLAGS = ("$(inherited)", "-ObjC"); INFOPLIST_KEY_CFBundleDisplayName = "Sand Tide"; INFOPLIST_KEY_UILaunchScreen_Generation = YES; INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait; INFOPLIST_KEY_UIStatusBarHidden = YES; MARKETING_VERSION = 0.1; CURRENT_PROJECT_VERSION = 1; }; };
+ A00000000000000000000015 = {isa = XCRemoteSwiftPackageReference; repositoryURL = "https://github.com/googleads/swift-package-manager-google-mobile-ads.git"; requirement = {kind = exactVersion; version = 13.11.0;}; };
+ A00000000000000000000016 = {isa = PBXFrameworksBuildPhase; files = (A00000000000000000000018,A00000000000000000000021); };
+ A00000000000000000000017 = {isa = XCSwiftPackageProductDependency; package = A00000000000000000000015; productName = GoogleMobileAds; };
+ A00000000000000000000018 = {isa = PBXBuildFile; productRef = A00000000000000000000017; };
+ A00000000000000000000019 = {isa = XCRemoteSwiftPackageReference; repositoryURL = "https://github.com/firebase/firebase-ios-sdk.git"; requirement = {kind = exactVersion; version = 13.3.0;}; };
+ A00000000000000000000020 = {isa = XCSwiftPackageProductDependency; package = A00000000000000000000019; productName = FirebaseAnalyticsCore; };
+ A00000000000000000000021 = {isa = PBXBuildFile; productRef = A00000000000000000000020; };
+ };
+ rootObject = A00000000000000000000001;
+}
