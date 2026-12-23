@@ -17,18 +17,11 @@ final class CoinWallet {
         ]
     }
 
-    private struct Ledger: Codable {
-        var balance = 150
-        var clearedLevels = Set<Int>()
-        var bonusLevels = Set<Int>()
-        var deliveredTransactions = Set<UInt64>()
-    }
-
     static let shared = CoinWallet()
     static let didChange = Notification.Name("SandTideCoinWalletDidChange")
-    private let storageKey = "sandTideCoinLedger.v1"
-    private let defaults: UserDefaults
-    private var ledger: Ledger
+    private let store: LedgerStore
+    private var ledger: CoinLedger
+    private(set) var available: Bool
     private var transactionTask: Task<Void,Never>?
     private var purchaseInProgress = false
 
@@ -36,20 +29,27 @@ final class CoinWallet {
     let rewardedShopCoins = 25
     var balance: Int {ledger.balance}
 
-    init(defaults:UserDefaults = .standard) {
-        self.defaults = defaults
-        if let data = defaults.data(forKey:storageKey),
-           let saved = try? JSONDecoder().decode(Ledger.self,from:data) {
-            ledger = saved
-        } else {
-            ledger = Ledger()
+    init(store:LedgerStore = LedgerStore()) {
+        self.store = store
+        do {
+            ledger = try store.load()
+            available = true
+        } catch {
+            // Preserve unreadable data for recovery. Never issue a second starter balance.
+            ledger = CoinLedger(balance:0)
+            available = false
         }
     }
 
-    @discardableResult
-    private func persist(_ updated:Ledger) -> Bool {
-        guard let data = try? JSONEncoder().encode(updated) else {return false}
-        defaults.set(data,forKey:storageKey)
+    private func persist(_ updated:CoinLedger) -> Bool {
+        guard available else {return false}
+        do {
+            try store.save(updated)
+        } catch {
+            available = false
+            NotificationCenter.default.post(name:Self.didChange,object:self)
+            return false
+        }
         ledger = updated
         NotificationCenter.default.post(name:Self.didChange,object:self)
         return true
@@ -65,26 +65,24 @@ final class CoinWallet {
         let amount = rewardAmount(for:level)
         var updated = ledger
         updated.clearedLevels.insert(level)
-        updated.balance += amount
-        guard persist(updated) else {return 0}
+        guard updated.credit(amount), persist(updated) else {return 0}
         SandAnalytics.shared.coins(amount,source:"level_clear",balance:balance,level:level)
         return amount
     }
 
     @discardableResult
     func rewardWinBonus(level:Int) -> Int {
-        guard ledger.clearedLevels.contains(level), !ledger.bonusLevels.contains(level) else {return 0}
+        guard canRewardWinBonus(level:level) else {return 0}
         let amount = rewardAmount(for:level)
         var updated = ledger
         updated.bonusLevels.insert(level)
-        updated.balance += amount
-        guard persist(updated) else {return 0}
+        guard updated.credit(amount), persist(updated) else {return 0}
         SandAnalytics.shared.coins(amount,source:"win_bonus_ad",balance:balance,level:level)
         return amount
     }
 
     func canRewardWinBonus(level:Int) -> Bool {
-        ledger.clearedLevels.contains(level) && !ledger.bonusLevels.contains(level)
+        available && ledger.clearedLevels.contains(level) && !ledger.bonusLevels.contains(level)
     }
 
     @discardableResult
@@ -100,15 +98,15 @@ final class CoinWallet {
     /// Only call when a previously paid rescue failed to be applied.
     func refundRescue() {
         var updated = ledger
-        updated.balance += rescueCost
-        if persist(updated) {SandAnalytics.shared.coins(rescueCost,source:"rescue_refund",balance:balance)}
+        if updated.credit(rescueCost), persist(updated) {SandAnalytics.shared.coins(rescueCost,source:"rescue_refund",balance:balance)}
     }
 
     /// The caller invokes this only after the rewarded-ad service reports a completed view.
-    func rewardShopAd() {
+    func rewardShopAd() -> Bool {
         var updated = ledger
-        updated.balance += rewardedShopCoins
-        if persist(updated) {SandAnalytics.shared.coins(rewardedShopCoins,source:"shop_ad",balance:balance)}
+        guard updated.credit(rewardedShopCoins), persist(updated) else {return false}
+        SandAnalytics.shared.coins(rewardedShopCoins,source:"shop_ad",balance:balance)
+        return true
     }
 
     func start() {
@@ -131,7 +129,7 @@ final class CoinWallet {
     }
 
     func purchase(_ product:Product) async -> PurchaseOutcome {
-        guard !purchaseInProgress, product.type == .consumable,
+        guard available, !purchaseInProgress, product.type == .consumable,
               Pack.all.contains(where:{$0.id==product.id}) else {return .unavailable}
         purchaseInProgress = true
         defer {purchaseInProgress = false}
@@ -152,17 +150,17 @@ final class CoinWallet {
     }
 
     private func deliver(_ verification:VerificationResult<StoreKit.Transaction>) async -> Bool {
-        guard case .verified(let transaction) = verification,
+        guard available, case .verified(let transaction) = verification,
+              transaction.appBundleID == Bundle.main.bundleIdentifier,
               transaction.productType == .consumable,
               transaction.revocationDate==nil,
               let pack = Pack.all.first(where:{$0.id==transaction.productID}) else {return false}
         if !ledger.deliveredTransactions.contains(transaction.id) {
-            let quantity = max(1,transaction.purchasedQuantity)
             var updated = ledger
-            updated.balance += pack.coins*quantity
-            updated.deliveredTransactions.insert(transaction.id)
+            guard let amount = updated.deliver(id:transaction.id, coins:pack.coins,
+                                               quantity:transaction.purchasedQuantity) else {return false}
             guard persist(updated) else {return false}
-            SandAnalytics.shared.purchaseDelivered(transaction,coins:pack.coins*quantity,balance:balance)
+            SandAnalytics.shared.purchaseDelivered(transaction,coins:amount,balance:balance)
         }
         await transaction.finish()
         return true
@@ -208,16 +206,20 @@ final class RewardedAds {
     }
 
     func isReady(_ placement:Placement) -> Bool {
-        !showing && defaults.integer(forKey:key(placement))<placement.dailyLimit &&
+        !showing && (0..<placement.dailyLimit).contains(defaults.integer(forKey:key(placement))) &&
             (provider?.isReady(placement) ?? false)
     }
 
-    /// No provider is installed in development builds, so this always declines until configured.
     func show(_ placement:Placement,from controller:UIViewController) async -> Bool {
         guard isReady(placement), let provider else {return false}
         let limitKey = key(placement)
+        let count = defaults.integer(forKey:limitKey)
+        guard (0..<placement.dailyLimit).contains(count) else {return false}
         showing = true
-        defer {showing = false}
+        defer {
+            showing = false
+            NotificationCenter.default.post(name:Self.didChange,object:self)
+        }
         let details:[String:Any] = [
             "placement":placement.rawValue,
             "test_ad":AdMobProvider.shared.isTestMode ? 1:0
@@ -226,7 +228,7 @@ final class RewardedAds {
         let completed = await provider.show(placement,from:controller)
         SandAnalytics.shared.log("rewarded_ad_result",details.merging(["completed":completed ? 1:0]){_,new in new})
         guard completed else {return false}
-        defaults.set(defaults.integer(forKey:limitKey)+1,forKey:limitKey)
+        defaults.set(count+1,forKey:limitKey)
         return true
     }
 }

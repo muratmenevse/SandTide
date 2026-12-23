@@ -3,3 +3,14 @@ node_modules/
 .vite/
 qa/*.mp4
 sites/sand-tide/.git/
+
+# Local credentials, downloaded Firebase copies and signing material
+GoogleService-Info*.plist
+google-services*.json
+*firebase-adminsdk*.json
+*.p8
+*.p12
+*.mobileprovision
+.env
+.env.*
+!.env.example

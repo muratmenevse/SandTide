@@ -18,9 +18,11 @@ export const defaults = {
  winMs:25, winGap:55, loseMs:65
 }
 export const t={...defaults}
-export function configure(config:Record<string,unknown>){
+export function configure(config:unknown){
+ if(!config || typeof config!=='object' || Array.isArray(config))return
  for(const key of Object.keys(t) as (keyof typeof t)[]){
-  const value=config[key]
+  if(!Object.prototype.hasOwnProperty.call(config,key))continue
+  const value=(config as Record<string,unknown>)[key]
   if(typeof value==='number' && Number.isFinite(value))
    t[key]=key==='packing'?Math.min(1,Math.max(.25,value)):Math.max(['popTime','cardTime','ramp','flow','beltSpeed','transferTime','flightTime','unlockTime','rotationSpeed','rotateDegrees','shakeTime','pulseTime','hissFade','tickTime','popTimeSound','chimeTime'].includes(key)?0.01:0,Math.min(value,defaults[key]*4))
  }

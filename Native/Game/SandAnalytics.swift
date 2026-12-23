@@ -53,7 +53,7 @@ final class SandAnalytics {
     func nextAttempt(level:Int)->Int {
         guard isEnabled else {return 0}
         let key = "sandTide.analytics.attempt.\(level)"
-        let count = defaults.integer(forKey:key)+1
+        let count = min(Int.max-1,max(0,defaults.integer(forKey:key)))+1
         defaults.set(count,forKey:key)
         return count
     }

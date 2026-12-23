@@ -235,7 +235,7 @@ final class CoinShopController:UIViewController {
             guard let button = packButtons[pack.id] else {continue}
             let product = productsByID[pack.id]
             style(button,title:product?.displayPrice ?? (productsLoaded ? "Unavailable":"Loading…"),
-                  enabled:product != nil && !busy)
+                  enabled:wallet.available && product != nil && !busy)
             let isBest = pack.id==uniqueBest
             packBadges[pack.id]?.text = isBest ? "BEST VALUE" :
                 index==0 ? "STARTER" : index==1 ? "RECOMMENDED":"BIGGEST PACK"
@@ -247,7 +247,7 @@ final class CoinShopController:UIViewController {
                 }
             }
         }
-        let ready = RewardedAds.shared.isReady(.shopCoins)
+        let ready = wallet.available && RewardedAds.shared.isReady(.shopCoins)
         style(reward,title:ready ? "Watch ad  ·  +\(wallet.rewardedShopCoins)" : "No ads available",
               enabled:ready && !busy)
     }
@@ -257,6 +257,10 @@ final class CoinShopController:UIViewController {
     @objc private func refreshWallet() {balance.text = wallet.balance.formatted()}
 
     private func loadProducts() async {
+        guard wallet.available else {
+            status.text = "Wallet unavailable. Restart the app to try again."
+            return
+        }
         do {
             let products = try await wallet.products()
             productsByID = Dictionary(uniqueKeysWithValues:products.map{($0.id,$0)})
@@ -280,7 +284,7 @@ final class CoinShopController:UIViewController {
         case .cancelled: status.text = "Purchase cancelled."
         case .pending: status.text = "Purchase pending. Coins will be added after approval."
         case .unavailable: status.text = "This coin pack is unavailable."
-        case .failed: status.text = "Purchase could not be verified. No coins were delivered."
+        case .failed: status.text = "Could not deliver coins. Restart the app to retry pending purchases."
         }
         busy = false
         refreshButtons()
@@ -292,8 +296,7 @@ final class CoinShopController:UIViewController {
         refreshButtons()
         let completed = await RewardedAds.shared.show(.shopCoins,from:self)
         if completed {
-            wallet.rewardShopAd()
-            status.text = "+\(wallet.rewardedShopCoins) coins"
+            status.text = wallet.rewardShopAd() ? "+\(wallet.rewardedShopCoins) coins" : "Could not save the reward."
         } else {
             status.text = "No reward earned. You can try again when an ad is available."
         }

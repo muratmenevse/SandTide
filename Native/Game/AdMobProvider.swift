@@ -31,7 +31,7 @@ final class AdMobProvider:NSObject, RewardedAdProvider, FullScreenContentDelegat
 
     var isTestMode:Bool {mode=="test"}
     var requiresPrivacyOptions:Bool {
-        consentStarted && ConsentInformation.shared.privacyOptionsRequirementStatus == .required
+        ConsentInformation.shared.privacyOptionsRequirementStatus == .required
     }
 
     private func unit(for placement:RewardedAds.Placement)->String? {
@@ -53,7 +53,7 @@ final class AdMobProvider:NSObject, RewardedAdProvider, FullScreenContentDelegat
     }
 
     func prepare(from root:UIViewController) {
-        guard !consentStarted, placements.contains(where:{unit(for:$0) != nil}) else {return}
+        guard !consentStarted, !consentInProgress, completion==nil, placements.contains(where:{unit(for:$0) != nil}) else {return}
         consentStarted = true
         consentInProgress = true
         RewardedAds.shared.provider = self
@@ -64,8 +64,10 @@ final class AdMobProvider:NSObject, RewardedAdProvider, FullScreenContentDelegat
                     do {
                         try await ConsentForm.loadAndPresentIfRequired(from:self.topController(root))
                     } catch {
-                        print("AdMob consent form unavailable: \(error.localizedDescription)")
+                        self.consentStarted = false
                     }
+                } else {
+                    self.consentStarted = false
                 }
                 self.consentInProgress = false
                 if self.isTestMode {
@@ -86,7 +88,7 @@ final class AdMobProvider:NSObject, RewardedAdProvider, FullScreenContentDelegat
         do {
             try await ConsentForm.presentPrivacyOptionsForm(from:topController(controller))
         } catch {
-            print("AdMob privacy options unavailable: \(error.localizedDescription)")
+            if isTestMode {print("AdMob privacy options unavailable")}
         }
         consentInProgress = false
         startIfPermitted()
@@ -137,7 +139,7 @@ final class AdMobProvider:NSObject, RewardedAdProvider, FullScreenContentDelegat
                     self.notify()
                     return
                 } catch {
-                    print("Rewarded ad load failed (\(placement.rawValue)): \(error.localizedDescription)")
+                    if self.isTestMode {print("Rewarded ad load failed (\(placement.rawValue))")}
                     try? await Task.sleep(for:.seconds(30))
                 }
             }

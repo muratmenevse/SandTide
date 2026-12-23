@@ -1,0 +1,24 @@
+#!/bin/sh
+# Check committed snapshots, including files removed by a subsequent commit.
+# Never echo matched content or include a real credential in the pattern.
+set -eu
+patterns='AIza[0-9A-Za-z_-]{35}|-----BEGIN ([A-Z0-9 ]+ )?PRIVATE KEY-----|gh[pousr]_[[:alnum:]]{36}|github_pat_[[:alnum:]_]{30,}|AKIA[A-Z0-9]{16}'
+private_paths='(^|/)(GoogleService-Info[^/]*\.plist|google-services[^/]*\.json|[^/]*firebase-adminsdk[^/]*\.json|[^/]*\.(p8|p12|mobileprovision)|\.env(\.[^/]+)?)$'
+while read -r local_ref local_oid remote_ref remote_oid; do
+    case "$local_oid" in *[!0]*) ;; *) continue ;; esac
+    commits=$(git rev-list "$local_oid" --not --remotes="${1:-origin}")
+    for commit in $commits; do
+        paths=$(git ls-tree -r --name-only "$commit")
+        if printf '%s\n' "$paths" | grep -Ei "$private_paths" | grep -Ev '(^|/)\.env\.example$' >/dev/null; then
+            echo "Push blocked. Local configuration or signing file in $commit." >&2
+            exit 1
+        fi
+        if git grep -aqE "$patterns" "$commit" --; then
+            echo "Push blocked. Possible credential in $commit." >&2
+            exit 1
+        else
+            result=$?
+            [ "$result" -eq 1 ] || exit "$result"
+        fi
+    done
+done

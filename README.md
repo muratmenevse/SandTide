@@ -70,3 +70,9 @@ Delivery batches contain one to three bottles. Every active-ring sector receives
 Every wheel now owns a persistent grain grid. Locked inner grains respond to gravity and rotation without being vacuumed. Unlocking activates that same grid. The belt is 18 game units wide, and bottles ride at a 0.72 scale. Tray surfaces use a solid blue-grey fill.
 
 The expanded layout uses a 135-unit sand span, a 160-unit wheel radius and a 190-unit belt radius. Sand sections are about 21 percent larger than the preceding layout. Riding bottles use scale 0.8, stored bottles 0.85 and delivery bottles 1.08. The sand stream source is scaled with the enlarged pile, keeping grains connected to their visible origin.
+
+### Local security checks
+
+Keep the Firebase plist in `Native/Game/GoogleService-Info.plist` and out of Git. Run `install -m 755 qa/pre-push .git/hooks/pre-push` in a fresh clone with no existing push hook. If you use a custom hooks directory or an existing hook, integrate the check there. It checks outgoing commits for common key formats and private filenames without printing values. Review staged changes as well.
+
+Run the wallet regression tests from the repository root on macOS with `swiftc Native/Game/CoinLedger.swift Native/Tests/Wallet/main.swift -o /tmp/sand-wallet-test && /tmp/sand-wallet-test`.

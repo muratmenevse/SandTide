@@ -1,0 +1,53 @@
+import Foundation
+
+struct CoinLedger: Codable, Equatable {
+    var balance = 150
+    var clearedLevels = Set<Int>()
+    var bonusLevels = Set<Int>()
+    var deliveredTransactions = Set<UInt64>()
+
+    mutating func credit(_ amount:Int) -> Bool {
+        guard amount > 0, balance >= 0, balance <= Int.max - amount else {return false}
+        balance += amount
+        return true
+    }
+
+    mutating func deliver(id:UInt64, coins:Int, quantity:Int) -> Int? {
+        guard !deliveredTransactions.contains(id), coins > 0, quantity > 0,
+              quantity <= Int.max / coins, credit(coins * quantity) else {return nil}
+        deliveredTransactions.insert(id)
+        return coins * quantity
+    }
+}
+
+/// Commit the balance and transaction IDs together before acknowledging StoreKit.
+struct LedgerStore {
+    var file = URL.applicationSupportDirectory.appending(path:"sandTideCoinLedger.v1.json")
+    var defaults = UserDefaults.standard
+    static let legacyKey = "sandTideCoinLedger.v1"
+
+    func load() throws -> CoinLedger {
+        do {
+            return try decode(Data(contentsOf:file))
+        } catch CocoaError.fileReadNoSuchFile {
+            guard let legacy = defaults.object(forKey:Self.legacyKey) else {return CoinLedger()}
+            guard let data = legacy as? Data else {throw CocoaError(.fileReadCorruptFile)}
+            let ledger = try decode(data)
+            try save(ledger)
+            defaults.removeObject(forKey:Self.legacyKey)
+            return ledger
+        }
+    }
+
+    private func decode(_ data:Data) throws -> CoinLedger {
+        let ledger = try JSONDecoder().decode(CoinLedger.self,from:data)
+        guard ledger.balance >= 0, ledger.bonusLevels.isSubset(of:ledger.clearedLevels),
+              ledger.clearedLevels.allSatisfy({$0 > 0}) else {throw CocoaError(.fileReadCorruptFile)}
+        return ledger
+    }
+
+    func save(_ ledger:CoinLedger) throws {
+        try FileManager.default.createDirectory(at:file.deletingLastPathComponent(),withIntermediateDirectories:true)
+        try JSONEncoder().encode(ledger).write(to:file,options:[.atomic,.completeFileProtectionUntilFirstUserAuthentication])
+    }
+}

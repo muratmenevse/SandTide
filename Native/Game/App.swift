@@ -7,7 +7,20 @@ final class App: UIResponder, UIApplicationDelegate {
     func application(_ application:UIApplication,didFinishLaunchingWithOptions options:[UIApplication.LaunchOptionsKey:Any]?) -> Bool {
         SandAnalytics.shared.configure()
         let w = UIWindow(frame:UIScreen.main.bounds)
-        w.rootViewController = GameController();window = w;w.makeKeyAndVisible()
+        if let game = GameController(bundle:.main) {
+            w.rootViewController = game
+        } else {
+            let failure = UIViewController()
+            let message = UILabel()
+            message.text = "Sand Tide could not start.\nPlease restart the app."
+            message.numberOfLines = 0
+            message.backgroundColor = .systemBackground
+            message.textAlignment = .center
+            failure.view = message
+            w.rootViewController = failure
+        }
+        window = w
+        w.makeKeyAndVisible()
         return true
     }
     func applicationWillResignActive(_ application:UIApplication){(window?.rootViewController as? GameController)?.pause(true)}
@@ -47,7 +60,7 @@ final class StarBackground:UIView {
 final class GameController:UIViewController {
     // Only the track annulus carries the tray recess. Keep the HUD and docks fixed.
     private static func boardImage()->UIImage {
-        let board = UIImage(named:"Board")!
+        guard let board = UIImage(named:"Board") else {return UIImage()}
         let rect = CGRect(x:0,y:0,width:440,height:800)
         return UIGraphicsImageRenderer(size:rect.size).image { image in
             // Extract the controls and track from the old fixed-size backdrop.
@@ -82,23 +95,37 @@ final class GameController:UIViewController {
     private var staged = false
     private var analyticsAttempt:LevelAttempt?
     private var attemptDifficulty = 0
-    let surface = MTKView(frame:.zero,device:MTLCreateSystemDefaultDevice())
-    let t = try! JSONDecoder().decode(Tuning.self,from:Data(contentsOf:Bundle.main.url(forResource:"Level",withExtension:"json")!))
+    let surface: MTKView
+    let t: Tuning
     lazy var feedback = Feedback(t)
-    var renderer:SandRenderer!
+    let renderer: SandRenderer
+
+    init?(bundle:Bundle) {
+        guard let url = bundle.url(forResource:"Level",withExtension:"json"),
+              let data = try? Data(contentsOf:url),
+              let tuning = try? JSONDecoder().decode(Tuning.self,from:data),
+              let device = MTLCreateSystemDefaultDevice(),
+              let renderer = try? SandRenderer(device:device) else {return nil}
+        t = tuning
+        surface = MTKView(frame:.zero,device:device)
+        self.renderer = renderer
+        super.init(nibName:nil,bundle:nil)
+    }
+
+    required init?(coder:NSCoder) {nil}
+
     var link:CADisplayLink!
     var g:Level {board.level}
     var last:Double = 0,acc:Double = 0
     var drag: Float?, turn:Float = 0
     var paused = false
     var popAt:Float = -1
-    let demo = ProcessInfo.processInfo.arguments.contains("-demo")
+    let demo = _isDebugAssertConfiguration() && ProcessInfo.processInfo.arguments.contains("-demo")
     var demoNext:Float = 1
     override var prefersStatusBarHidden:Bool {true}
     override func viewDidLoad(){
         super.viewDidLoad()
         view.backgroundColor = UIColor(red:0.068,green:0.106,blue:0.243,alpha:1)
-        renderer = try! SandRenderer(device:surface.device!)
         surface.isPaused = true;surface.isOpaque = false;surface.layer.isOpaque = false
         surface.clearColor = MTLClearColorMake(0,0,0,0)
         surface.backgroundColor = .clear
@@ -218,14 +245,14 @@ final class GameController:UIViewController {
         g.cue = { [weak self] event in
             guard let self else {return}
             switch event {case .pop,.win:self.popAt = self.g.time;default: break}
-            if self.g.number==self.cleared+1 {
+            if !self.demo && self.g.number==self.cleared+1 {
                 switch event {
                 case .stage:self.staged = true
                 case .lose:
                     self.progress.set(-1,forKey:"tileMode")
                     self.progress.set(0,forKey:"cleanRun")
                 case .win:
-                    let run = self.staged ? 0:self.progress.integer(forKey:"cleanRun")+1
+                    let run = self.staged ? 0:min(1,max(0,self.progress.integer(forKey:"cleanRun")))+1
                     self.progress.set(run,forKey:"cleanRun")
                     self.progress.set(run>=2 ? 1:0,forKey:"tileMode")
                     self.board.winCoins = self.wallet.rewardFirstClear(level:self.g.number)
@@ -388,8 +415,7 @@ final class GameController:UIViewController {
                 case .rescue:
                     if level.rescue() {self.recordRescue("rewarded_ad")}
                 case .winBonus:
-                    _ = self.wallet.rewardWinBonus(level:level.number)
-                    self.bonusClaimed = true
+                    self.bonusClaimed = self.wallet.rewardWinBonus(level:level.number)>0
                 case .shopCoins:
                     break
                 }
@@ -459,13 +485,13 @@ final class GameController:UIViewController {
         SandAnalytics.shared.log("level_end",attempt.metrics(game).merging(details){_,new in new})
     }
 
-    func location(_ touches:Set<UITouch>)->V {
-        let p = touches.first!.location(in:board)
+    func location(_ touches:Set<UITouch>)->V? {
+        guard board.bounds.width>0, let p = touches.first?.location(in:board) else {return nil}
         return V(Float(p.x),Float(p.y))*Float(440/board.bounds.width)
     }
     override func touchesBegan(_ touches:Set<UITouch>,with event:UIEvent?){
-        guard !paused else {return}
-        let p = location(touches),d = p-hub
+        guard !paused, let p = location(touches) else {return}
+        let d = p-hub
         if !g.ended && SandAnalytics.shared.shouldAsk &&
             (hypot(d.x,d.y)<164 || abs(p.y-Level.dock(1).y)<42 || abs(p.y-572)<47) {
             showMenu(.analytics)
@@ -498,8 +524,8 @@ final class GameController:UIViewController {
         }
     }
     override func touchesMoved(_ touches:Set<UITouch>,with event:UIEvent?){
-        guard let old = drag else {return}
-        let d = location(touches)-hub
+        guard let old = drag, let p = location(touches) else {return}
+        let d = p-hub
         guard hypot(d.x,d.y)>19 else {return}
         let a = atan2(d.y,d.x), delta = wrapped(a-old)
         g.rotation = wrapped(g.rotation+delta);drag = a;turn += abs(delta)

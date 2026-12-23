@@ -10,7 +10,14 @@ c.scale(2,2)
 const dialog=document.querySelector('dialog')!
 const el=(id:string)=>document.getElementById(id) as HTMLInputElement
 const pi=Math.PI,rad=pi/180,rand=()=>Math.random()-.5
-let index=Number(localStorage.getItem('orbit-level'))||0
+// Storage can be unavailable in private contexts or when opening the standalone file.
+function readSetting(key:string){
+ try{return localStorage.getItem(key)}catch{return null}
+}
+function saveSetting(key:string,value:string){
+ try{localStorage.setItem(key,value)}catch{/* Keep playing with in-memory settings. */}
+}
+let index=Number(readSetting('orbit-level'))||0
 if(!levels[index])index=0
 let game:Game, key=0, drag:number|undefined, shake=-2, intensity=1
 let held:{i:number,stage:boolean,start:Point,pos:Point}|undefined
@@ -53,7 +60,7 @@ function cue(event:Cue,b?:Bottle,i=0){
 }
 function start(n:number,level=levels[n]){
  index=n;game=new Game(level,cue)
- if(n>=0)localStorage.setItem('orbit-level',String(n))
+ if(n>=0)saveSetting('orbit-level',String(n))
  trayReturns.length=0;effects.length=0;until=0;shake=-2;key=0;held=undefined;drag=undefined
  sound.pour(0)
  el('rings').value=level.rings.join(' ')
@@ -513,9 +520,9 @@ window.onkeyup=()=>key=0
 document.onvisibilitychange=()=>{if(document.hidden&&game.occupied&&game.status==='playing'&&!dialog.open)settings()}
 for(const [id,service] of [['sound',sound],['touch',haptics]] as const){
  const input=el(id)
- service.enabled=input.checked=localStorage.getItem(id)!=='off'
+ service.enabled=input.checked=readSetting(id)!=='off'
  input.onchange=()=>{
-  service.enabled=input.checked;localStorage.setItem(id,input.checked?'on':'off')
+  service.enabled=input.checked;saveSetting(id,input.checked?'on':'off')
   if(id==='touch'&&!input.checked)navigator.vibrate?.(0)
  }
 }

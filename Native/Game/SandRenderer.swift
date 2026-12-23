@@ -6,7 +6,9 @@ final class SandRenderer {
     private let queue: MTLCommandQueue
     private let buffers: [MTLBuffer]
     private var index = 0
-    private let slots = DispatchSemaphore(value:3)
+    private static let frameCount = 3
+    private let slots = DispatchSemaphore(value:frameCount)
+    private enum ResourceError: Error {case allocationFailed}
     private static let shader = """
     #include <metal_stdlib>
     using namespace metal;
@@ -35,14 +37,24 @@ final class SandRenderer {
         desc.fragmentFunction = lib.makeFunction(name:"shade")
         desc.colorAttachments[0].pixelFormat = .bgra8Unorm
         pipeline = try device.makeRenderPipelineState(descriptor:desc)
-        queue = device.makeCommandQueue()!
-        buffers = (0..<3).map { _ in device.makeBuffer(length:Level.n*Level.n*16,options:.storageModeShared)! }
+        guard let queue = device.makeCommandQueue() else {throw ResourceError.allocationFailed}
+        self.queue = queue
+        let length = Level.n * Level.n * MemoryLayout<SIMD4<Float>>.stride
+        buffers = try (0..<Self.frameCount).map { _ in
+            guard let buffer = device.makeBuffer(length:length,options:.storageModeShared) else {
+                throw ResourceError.allocationFailed
+            }
+            return buffer
+        }
     }
     func draw(_ view: MTKView,_ g: Level) {
+        guard slots.wait(timeout:.now()) == .success else {return}
         guard let drawable = view.currentDrawable,let pass = view.currentRenderPassDescriptor,
-              let command = queue.makeCommandBuffer(),let enc = command.makeRenderCommandEncoder(descriptor:pass) else {return}
-        slots.wait()
-        let buffer = buffers[index];index = (index+1)%3
+              let command = queue.makeCommandBuffer(),let enc = command.makeRenderCommandEncoder(descriptor:pass) else {
+            slots.signal()
+            return
+        }
+        let buffer = buffers[index];index = (index+1)%buffers.count
         let data = buffer.contents().assumingMemoryBound(to:SIMD4<Float>.self)
         let u = unit(g.rotation), up = -Int(u.y.rounded())-Level.n*Int(u.x.rounded())
         var count = 0
