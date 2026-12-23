@@ -1,0 +1,4 @@
+{
+  "functions": {"source":"functions","runtime":"nodejs24","ignore":["node_modules",".git","test","*.log"]},
+  "firestore": {"rules":"firestore.rules"}
+}

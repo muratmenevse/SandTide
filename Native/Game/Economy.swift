@@ -2,8 +2,7 @@ import Foundation
 import StoreKit
 import UIKit
 
-/// Local prototype wallet. Keep the balance and delivery ledger in one persisted value so
-/// a StoreKit transaction can be delivered exactly once even if finishing it is interrupted.
+/// Earned coins stay local. In server mode only the verified wallet grants purchased coins.
 @MainActor
 final class CoinWallet {
     struct Pack {
@@ -27,7 +26,27 @@ final class CoinWallet {
 
     let rescueCost = 75
     let rewardedShopCoins = 25
-    var balance: Int {ledger.balance}
+    private let server = ServerWallet.enabled ? ServerWallet() : nil
+    private var settling = false
+    var balance: Int {ledger.balance + min(server?.balance ?? 0, Int.max - ledger.balance)}
+
+    func refresh() async throws {
+        guard let server else {return}
+        try await server.refresh()
+        if ledger.pendingDebit != nil {try await settleDebit()}
+        NotificationCenter.default.post(name:Self.didChange,object:self)
+    }
+
+    // Commit a durable request ID before spending. On restart, any debit already
+    // processed by the server is returned to this device as usable rescue credit.
+    private func settleDebit() async throws {
+        guard !settling, let server, let debit = ledger.pendingDebit else {throw ServerWallet.Failure.unavailable}
+        settling = true
+        defer {settling = false}
+        let amount = try await server.debit(debit)
+        var updated = ledger
+        guard updated.settle(debit,amount:amount), persist(updated) else {throw ServerWallet.Failure.unavailable}
+    }
 
     init(store:LedgerStore = LedgerStore()) {
         self.store = store
@@ -86,8 +105,18 @@ final class CoinWallet {
     }
 
     @discardableResult
-    func spendForRescue() -> Bool {
-        guard balance>=rescueCost else {return false}
+    func spendForRescue() async -> Bool {
+        guard available, !settling, balance >= rescueCost else {return false}
+        if ledger.balance < rescueCost {
+            guard let server, let token = server.token else {return false}
+            if ledger.pendingDebit == nil {
+                var pending = ledger
+                pending.pendingDebit = RescueDebit(id:UUID(),token:token,cost:min(server.balance,rescueCost))
+                guard persist(pending) else {return false}
+            }
+            do {try await settleDebit()} catch {return false}
+        }
+        guard ledger.balance >= rescueCost else {return false}
         var updated = ledger
         updated.balance -= rescueCost
         guard persist(updated) else {return false}
@@ -111,6 +140,12 @@ final class CoinWallet {
 
     func start() {
         guard transactionTask==nil else {return}
+        if server != nil {
+            Task {
+                try? await refresh()
+                for await result in StoreKit.Transaction.unfinished { _ = await deliver(result) }
+            }
+        }
         transactionTask = Task { [weak self] in
             for await result in StoreKit.Transaction.updates {
                 guard !Task.isCancelled else {return}
@@ -134,7 +169,13 @@ final class CoinWallet {
         purchaseInProgress = true
         defer {purchaseInProgress = false}
         do {
-            switch try await product.purchase() {
+            var options = Set<Product.PurchaseOption>()
+            if let server {
+                try await refresh()
+                guard let token = server.token else {return .unavailable}
+                options.insert(.appAccountToken(token))
+            }
+            switch try await product.purchase(options:options) {
             case .success(let verification):
                 return await deliver(verification) ? .delivered : .failed
             case .userCancelled:
@@ -155,7 +196,14 @@ final class CoinWallet {
               transaction.productType == .consumable,
               transaction.revocationDate==nil,
               let pack = Pack.all.first(where:{$0.id==transaction.productID}) else {return false}
-        if !ledger.deliveredTransactions.contains(transaction.id) {
+        if let server {
+            guard let amount = try? await server.deliver(verification.jwsRepresentation) else {return false}
+            NotificationCenter.default.post(name:Self.didChange,object:self)
+            if amount > 0 {SandAnalytics.shared.purchaseDelivered(transaction,coins:amount,balance:balance)}
+        } else if transaction.appAccountToken != nil {
+            // A server purchase must never be fulfilled by an offline build.
+            return false
+        } else if !ledger.deliveredTransactions.contains(transaction.id) {
             var updated = ledger
             guard let amount = updated.deliver(id:transaction.id, coins:pack.coins,
                                                quantity:transaction.purchasedQuantity) else {return false}

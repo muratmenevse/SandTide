@@ -262,11 +262,13 @@ final class CoinShopController:UIViewController {
             return
         }
         do {
+            try await wallet.refresh()
+            refreshWallet()
             let products = try await wallet.products()
             productsByID = Dictionary(uniqueKeysWithValues:products.map{($0.id,$0)})
             status.text = products.isEmpty ? "App Store offers are unavailable in this build." : "Coin purchases are optional."
         } catch {
-            status.text = "Could not load App Store offers. Try again by returning to the shop."
+            status.text = "Could not sync purchases. Check your connection and reopen the shop."
         }
         productsLoaded = true
         refreshButtons()

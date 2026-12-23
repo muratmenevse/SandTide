@@ -1,10 +1,24 @@
 import Foundation
 
+struct RescueDebit: Codable, Equatable {
+    let id: UUID
+    let token: UUID
+    let cost: Int
+}
+
 struct CoinLedger: Codable, Equatable {
     var balance = 150
+    var pendingDebit: RescueDebit?
     var clearedLevels = Set<Int>()
     var bonusLevels = Set<Int>()
     var deliveredTransactions = Set<UInt64>()
+
+    mutating func settle(_ debit:RescueDebit, amount:Int) -> Bool {
+        guard pendingDebit == debit, (1...75).contains(debit.cost),
+              amount == 0 || (amount == debit.cost && credit(amount)) else {return false}
+        pendingDebit = nil
+        return true
+    }
 
     mutating func credit(_ amount:Int) -> Bool {
         guard amount > 0, balance >= 0, balance <= Int.max - amount else {return false}

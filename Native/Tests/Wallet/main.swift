@@ -24,6 +24,17 @@ for quantity in [0,-1,Int.max] {
     precondition(reopened.deliver(id:2,coins:500,quantity:quantity) == nil)
 }
 precondition(!reopened.credit(Int.max) && reopened == ledger)
+let debit = RescueDebit(id:UUID(),token:UUID(),cost:50)
+reopened.pendingDebit = debit
+try store.save(reopened)
+var recovered = try store.load()
+precondition(!recovered.settle(debit,amount:75))
+precondition(recovered.settle(debit,amount:50))
+precondition(!recovered.settle(debit,amount:50))
+precondition(recovered.balance == ledger.balance + 50 && recovered.pendingDebit == nil)
+try store.save(recovered)
+let settled = try store.load()
+precondition(settled == recovered)
 try Data("broken".utf8).write(to:store.file)
 do {
     _ = try store.load()

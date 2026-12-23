@@ -5,6 +5,7 @@ import MetalKit
 final class App: UIResponder, UIApplicationDelegate {
     var window:UIWindow?
     func application(_ application:UIApplication,didFinishLaunchingWithOptions options:[UIApplication.LaunchOptionsKey:Any]?) -> Bool {
+        ServerWallet.prepare()
         SandAnalytics.shared.configure()
         let w = UIWindow(frame:UIScreen.main.bounds)
         if let game = GameController(bundle:.main) {
@@ -86,7 +87,7 @@ final class GameController:UIViewController {
     private var menu:GameMenu?
     private let wallet = CoinWallet.shared
     private let coinButton = UIButton(type:.custom)
-    private var adInProgress = false
+    private var rewardInProgress = false
     private var bonusClaimed = false
     private var showHomeOnReturn = false
     private let progress = UserDefaults.standard
@@ -161,7 +162,7 @@ final class GameController:UIViewController {
         if let attempt = analyticsAttempt, !g.ended {
             SandAnalytics.shared.log("level_exit",attempt.metrics(g).merging(["reason":"background"]){_,new in new})
         }
-        showHomeOnReturn = presentedViewController==nil && !adInProgress
+        showHomeOnReturn = presentedViewController==nil && !rewardInProgress
     }
 
     func returnToApp(){
@@ -279,9 +280,9 @@ final class GameController:UIViewController {
             else {g.send()}
         }
         if g.ended {
-            board.rewardedRescueAvailable = g.canRescue && RewardedAds.shared.isReady(.rescue) && !adInProgress
+            board.rewardedRescueAvailable = g.canRescue && RewardedAds.shared.isReady(.rescue) && !rewardInProgress
             board.rewardedWinAvailable = g.won != nil && board.winCoins>0 && !bonusClaimed &&
-                wallet.canRewardWinBonus(level:g.number) && RewardedAds.shared.isReady(.winBonus) && !adInProgress
+                wallet.canRewardWinBonus(level:g.number) && RewardedAds.shared.isReady(.winBonus) && !rewardInProgress
         }
         feedback.flow(g.flights.count)
         let dt = g.time-popAt
@@ -375,7 +376,7 @@ final class GameController:UIViewController {
     }
 
     private func showCoinShop(){
-        guard presentedViewController==nil, !adInProgress else {return}
+        guard presentedViewController==nil, !rewardInProgress else {return}
         let wasPaused = paused
         paused = true
         pause(true)
@@ -392,24 +393,36 @@ final class GameController:UIViewController {
     }
 
     private func continueForCoins(){
-        guard g.canRescue else {return}
+        guard g.canRescue, !rewardInProgress else {return}
         guard wallet.balance >= wallet.rescueCost else {showCoinShop();return}
-        guard wallet.spendForRescue() else {return}
-        if g.rescue() {recordRescue("coins")}
-        else {wallet.refundRescue()}
-        board.setNeedsDisplay()
+        let level = g
+        paused = true
+        rewardInProgress = true
+        pause(true)
+        Task { @MainActor in
+            let paid = await wallet.spendForRescue()
+            if paid {
+                if g === level && level.rescue() {recordRescue("coins")}
+                else {wallet.refundRescue()}
+            }
+            rewardInProgress = false
+            paused = false
+            pause(false)
+            board.setNeedsDisplay()
+            if !paid {showCoinShop()}
+        }
     }
 
     private func offerVideo(_ placement:RewardedAds.Placement){
-        guard !adInProgress, RewardedAds.shared.isReady(placement) else {return}
+        guard !rewardInProgress, RewardedAds.shared.isReady(placement) else {return}
         let level = g
         paused = true
-        adInProgress = true
+        rewardInProgress = true
         pause(true)
         Task { @MainActor [weak self] in
             guard let self else {return}
             let completed = await RewardedAds.shared.show(placement,from:self)
-            self.adInProgress = false
+            self.rewardInProgress = false
             if completed && self.g === level {
                 switch placement {
                 case .rescue:
