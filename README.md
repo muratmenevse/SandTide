@@ -79,7 +79,9 @@ Run the wallet regression tests from the repository root on macOS with `swiftc N
 
 ## Native campaign: 250 levels
 
-[Campaign.swift](Native/Game/Campaign.swift) builds 25 chapters of ten deterministic levels. Elephants wait in three independent lanes, and taking one reveals only the elephant behind it. Badges show twice the internal capacity: 50 on level 1, 40 in the first chapter and 20 or less from level 171. Each board is dealt from a winning order. Supply always equals sand, colors never repeat on generated boards, and later levels place more locked colors at the front.
+[Campaign.swift](Native/Game/Campaign.swift) builds 25 chapters of ten deterministic levels. Only elephants whose color has open sand can be tapped. Locked ones wait in the three Up Next columns, and an empty spot takes the first unlocked elephant in its column, so fewer than three show when the rest are locked. Generated boards start with several colors open. Supply always equals sand. Elephant capacity shrinks in later chapters.
+
+This rule currently removes nearly all risk: a simulated player tapping at random wins every level. Difficulty needs a separate mechanic before rescue monetization can matter.
 
 Run the campaign check for each adaptive setting (-1, 0, 1) after any change to levels, suction or `Level.json`. An optional second argument simulates that many careless players per level to show the difficulty curve.
 

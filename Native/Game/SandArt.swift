@@ -79,16 +79,12 @@ extension Level {
     }
     var artHint:String? {
         if let pattern {
-            let last = colors.count-1
-            if released[last]>=0 {return "Collect the center"}
+            if released[colors.count-1]>=0 {return "Collect the center"}
             switch pattern.shape {
             case .twin:
                 return released[2]<0 && released[3]<0 ? "Clear either rim color to open its side" : "Clear both sides to unlock the center"
-            case .split:
-                if mass[0]>0 {return released[1]<0 ? "Clear half the rim to open one side" : "Finish the rim to open the other side"}
-                return mass[1]+mass[2]>0 ? "Clear both sides to go deeper" : "Follow the next open layer"
-            case .nested:
-                return mass[0]>0 ? "Clear the outer sand first" : "Follow the next open layer"
+            case .trio:
+                return colors.count==5 && released[3]<0 || colors.count==4 ? "Clear the rim colors to go deeper" : "Clear the other rim colors to open the center"
             }
         }
         switch art {

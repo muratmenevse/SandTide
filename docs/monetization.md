@@ -21,7 +21,7 @@ A rescue provides temporary relief in the existing run, a meaningful alternative
 
 ### Difficulty cadence
 
-Each ten-level chapter has relief levels (1 and 6), hard levels (5 and 8, from the third chapter) and a finale (10). Hard boards earn more and are labelled before play. Rescue demand should come from choices on those boards, never from an unwinnable deal: the campaign test clears all 250 levels at every adaptive setting without spending, turning the wheel or using hidden information. Keep that test passing before tuning revenue.
+Each ten-level chapter has relief levels (1 and 6), hard levels (5 and 8, from the third chapter) and a finale (10). Hard boards earn more, use more elephants and are labelled before play. **Current limitation:** since only unlocked elephants can be tapped, random tapping wins all 250 levels, so there is no real rescue demand yet. The targets below need a new difficulty mechanic. Rescue demand should come from choices on those boards, never from an unwinnable deal: the campaign test clears all 250 levels at every adaptive setting without spending, turning the wheel or using hidden information. Keep that test passing before tuning revenue.
 
 Compare first-attempt win rate by `level_tier` after launch. Starting targets, to be replaced by real data: relief 90%, normal 65–80%, hard and finale 35–50%.
 

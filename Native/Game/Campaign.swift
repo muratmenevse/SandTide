@@ -52,32 +52,29 @@ struct Campaign {
         default:return .normal
         }
     }
-    /// How a board is dealt. `run` is the number of consecutive winning elephants
-    /// that share a lane. Longer runs push later colors to the front of the others.
-    /// `blockers` are elephants that must wait in staging for their wall to open.
+    /// How a board is dealt. Smaller capacity means more elephants to send.
     struct Deal {
-        var capacity, run, blockers:Int
+        var capacity:Int
         let lanes:Int
         init(_ n:Int,mode:Int) {
             let chapter = (n-1)/Campaign.chapterLength
             lanes = min(3,n)
             capacity = n==1 ? 25 : chapter<1 ? 20 : chapter<2 ? 18 : chapter<5 ? 16
                 : chapter<10 ? 14 : chapter<17 ? 12 : 10
-            let runs = [1,2,3,4,4,5,5,5,6,6,6,6,6,7,7,7,7,7,7,8]
-            run = runs[min(chapter,runs.count-1)]
-            blockers = chapter<4 ? 0 : chapter<14 ? 1 : 2
-            switch Campaign.tier(n) {
-            case .relief: run = max(1,run-3);blockers = 0
-            case .normal: break
-            case .hard,.finale: if chapter>0 {run += chapter<8 ? 1:2}
+            if n>1 {
+                switch Campaign.tier(n) {
+                case .relief: capacity += 2
+                case .normal: break
+                case .hard,.finale: if chapter>0 {capacity -= 1}
+                }
             }
-            // A loss makes the retry clearly gentler. Two clean wins do the opposite.
-            if mode<0 {run = max(1,run-3);blockers = max(0,blockers-1)}
-            if mode>0 {run += 1}
+            // A loss gives a retry with fewer elephants. Clean wins add more.
+            if mode<0 {capacity += 3}
+            if mode>0 {capacity -= 1}
         }
     }
 
-    enum Shape {case nested, split, twin}
+    enum Shape {case trio, twin}
     let number, motif, difficulty:Int
     let shape:Shape
     let colors, units:[Int]
@@ -92,14 +89,8 @@ struct Campaign {
         let mode = n<=Self.chapterLength || tier == .relief ? 0:difficulty
         self.difficulty = mode
         motif = Self.motif(n)
-        if n<12 || tier == .relief || n%3==1 && tier != .finale {shape = .nested}
-        else {shape = chapter>=2 && (n/3+chapter)%2==0 ? .twin:.split}
-        let count:Int
-        switch shape {
-        case .nested: count = (chapter>=2 && tier != .relief) || tier == .finale ? 4:3
-        case .split: count = chapter>=3 ? 5:4
-        case .twin: count = 5
-        }
+        shape = chapter>=2 && (tier == .relief || (n/3+chapter)%2==0) ? .twin:.trio
+        let count = shape == .twin || chapter>=2 && tier != .relief ? 5:4
         // A color never repeats on a board, so an open color always has room for
         // its elephants. Violet joins in the third chapter's five-layer boards.
         if count==Self.colorCount || chapter>=3 {
@@ -110,14 +101,10 @@ struct Campaign {
         }
         let groups:[[Int]]
         switch shape {
-        case .nested:
-            units = [80]+Array(repeating:70,count:count-2)+[40]
-            groups = (0..<count).map{[$0]}
-            needs = (0..<count).map{$0==0 ? []:[$0-1]}
-        case .split:
-            units = [80,50,50]+Array(repeating:70,count:count-4)+[40]
-            groups = [[0],[1,2]]+(3..<count).map{[$0]}
-            needs = [[],[0],[0]]+(3..<count).map{$0==3 ? [1,2]:[$0-1]}
+        case .trio:
+            units = count==5 ? [60,60,60,50,40]:[60,60,60,40]
+            groups = count==5 ? [[0,1,2],[3],[4]]:[[0,1,2],[3]]
+            needs = count==5 ? [[],[],[],[0],[1,2]]:[[],[],[],[0,1]]
         case .twin:
             units = [60,60,50,50,40]
             groups = [[0,1],[2,3],[4]]
@@ -130,49 +117,28 @@ struct Campaign {
     /// next layer opens while riders finish, instead of after an idle wait.
     static let openingShare = 4
     func isReady(_ s:Int,mass:[Int],initial:[Int])->Bool {
-        // The first side of a split board opens halfway through the rim.
-        if shape == .split && s==1 {return mass[0]*2<=initial[0]+1}
         return needs[s].allSatisfy{mass[$0]*Self.openingShare<=initial[$0]}
     }
 
     /// `groups` lists regions in the order they can be cleared. Regions in one
-    /// group are open together. Lane elephants total exactly `units` per region.
+    /// group are open together. Elephants total exactly `units` per region, and
+    /// each group is shuffled so the columns offer a mix of its colors.
     static func deal(_ groups:[[Int]],colors:[Int],units:[Int],plan:Deal,seed:Int)->[[Tile]] {
         var state = UInt32(truncatingIfNeeded:seed) &* 2654435761 &+ 12345
         func random(_ upper:Int)->Int {
             state = state &* 1664525 &+ 1013904223
             return Int(state>>8)%upper
         }
-        var order = [(tile:Tile,group:Int)]()
-        for (g,regions) in groups.enumerated() {
-            let pieces = regions.map { s in
+        var lanes = [[Tile]](repeating:[],count:plan.lanes)
+        var lane = random(plan.lanes)
+        for regions in groups {
+            var tiles = regions.flatMap { s in
                 split(units[s],maximum:plan.capacity,variation:1+random(3)).map{Tile(color:colors[s],size:$0)}
             }
-            for round in 0..<(pieces.map(\.count).max() ?? 0) {
-                for tiles in pieces where round<tiles.count {order.append((tiles[round],g))}
-            }
+            for i in stride(from:tiles.count-1,to:0,by:-1) {tiles.swapAt(i,random(i+1))}
+            for tile in tiles {lanes[lane].append(tile);lane = (lane+1)%plan.lanes}
         }
-        var lanes = [[(tile:Tile,group:Int)]](repeating:[],count:plan.lanes)
-        var lane = random(plan.lanes), i = 0
-        while i<order.count {
-            let length = plan.run==1 ? 1 : max(1,plan.run-1+random(3))
-            lanes[lane] += order[i..<min(order.count,i+length)]
-            i += length
-            lane = (lane+1)%plan.lanes
-        }
-        // Put a later color in front of an open one. Each blocker is freed when
-        // the very next group opens, and one per wall keeps them from piling up.
-        // On a split board the first side opens early, so its rim keeps clear lanes.
-        let walls = (0..<groups.count-1).filter{groups[$0].count>=groups[$0+1].count}
-        for g in walls.prefix(plan.blockers) {
-            let target = random(plan.lanes)
-            guard let l = (0..<plan.lanes).map({($0+target)%plan.lanes}).first(where:{ l in
-                lanes[l].contains{$0.group==g} && lanes[l].contains{$0.group==g+1}
-            }), let from = lanes[l].firstIndex(where:{$0.group==g+1}),
-                let to = lanes[l].firstIndex(where:{$0.group==g}), to<from else {continue}
-            lanes[l].insert(lanes[l].remove(at:from),at:to+(from-to)/2)
-        }
-        return lanes.map{$0.map(\.tile)}
+        return lanes
     }
 
     private static func split(_ amount:Int,maximum:Int,variation:Int)->[Int] {
@@ -207,14 +173,12 @@ struct Campaign {
             let half = sin(a+twist)>0 ? 0:1
             return r>=edge ? half : r/edge<0.36 ? 4 : 2+half
         }
-        if r>=edge {return 0}
         let depth = r/edge
-        if shape == .split {
-            if depth<0.32 {return colors.count-1}
-            if colors.count==5 && depth<0.62 {return 3}
-            return sin(a*Float(1+number%3)+twist)>0 ? 1:2
-        }
-        if colors.count==3 {return depth<0.42 ? 2:1}
-        return depth<0.3 ? 3:depth<0.66 ? 2:1
+        if colors.count==5 {
+            if depth<0.34 {return 4}
+            if depth<0.66 {return 3}
+        } else if depth<0.4 {return 3}
+        let turn = (a+twist)/tau
+        return min(2,Int((turn-turn.rounded(.down))*3))
     }
 }

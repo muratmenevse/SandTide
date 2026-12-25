@@ -231,6 +231,7 @@ final class Board: UIView {
             ctx.setAlpha(0.64)
             bottle(item.color,item.capacity,p,0.72)
             ctx.restoreGState()
+            if !g.isOpen(item.color) {lock.draw(in:box(p+V(-27,-18),12,16))}
         }
         text("↑",V(390,Self.previewY+4),18,dockEdge)
     }
@@ -288,16 +289,15 @@ final class Board: UIView {
         drawStaging(g)
         drawDeliveryRows(g)
         for (i,item) in g.delivered.enumerated() {
-            guard let s = item else {continue}
             let dock = Level.dock(i)
+            guard let s = item else {
+                let outline = UIBezierPath(roundedRect:box(dock,82,72),cornerRadius:17)
+                outline.setLineDash([3,4],count:2,phase:0)
+                dockEdge.setStroke();outline.stroke()
+                continue
+            }
             pill(dock,82,72,UIColor(red:0.13,green:0.21,blue:0.36,alpha:1),17)
-            // A lock marks a color whose sand is still behind a wall.
-            let open = g.isOpen(s)
-            ctx.saveGState()
-            ctx.setAlpha(open ? 1:0.5)
             bottle(s,g.sizes[i],dock,t.deliveryScale,design:g.designs[i])
-            ctx.restoreGState()
-            if !open {lock.draw(in:box(dock+V(-30,-25),14,18))}
         }
         for (i,item) in g.stage.enumerated(){
             guard let b = item else {continue}
