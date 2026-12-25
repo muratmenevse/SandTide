@@ -49,11 +49,12 @@ func play(_ n:Int,seed:UInt64?)->Result {
             }
         }
         g.step()
-        // Docks never hold a locked color, and never stay empty while their
-        // column has an unlocked elephant waiting.
+        // Docks never hold a locked color, and a new shift arrives as soon as
+        // they are all empty and an unlocked elephant is waiting.
+        let empty = g.delivered.allSatisfy{$0==nil}
+        result.rule = result.rule && !(empty && g.queued.joined().contains{g.isOpen($0.color)})
         for i in 0..<3 {
             if let c = g.delivered[i] {result.rule = result.rule && g.isOpen(c)}
-            else if i<g.queued.count {result.rule = result.rule && !g.queued[i].contains{g.isOpen($0.color)}}
         }
         let shown = Set(g.delivered.compactMap{$0}).count
         if shown>0 {result.frames += 1;if shown>1 {result.colors += 1}}

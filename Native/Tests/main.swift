@@ -145,10 +145,15 @@ let queued = preview.upcoming, firstRow = preview.delivered
 precondition(queued.count==3 && firstRow.allSatisfy{$0 != nil})
 let waiting = preview.waitingCount
 precondition(preview.send(dock:1) && !preview.send(dock:3))
-// Only the chosen lane moves, and it reveals exactly what was previewed.
-precondition(preview.delivered[1]==queued[1].color && preview.sizes[1]==queued[1].capacity)
+// A tapped spot stays empty until the whole shift has been sent.
+precondition(preview.delivered[1]==nil && !preview.send(dock:1))
 precondition(preview.delivered[0]==firstRow[0] && preview.delivered[2]==firstRow[2])
-precondition(preview.waitingCount==waiting-1)
+precondition(preview.upcoming.map{$0.color}==queued.map{$0.color} && preview.waitingCount==waiting-1)
+precondition(preview.send(dock:0) && preview.delivered[0]==nil)
+precondition(preview.send(dock:2))
+for item in queued {
+    precondition(preview.delivered[item.slot]==item.color && preview.sizes[item.slot]==item.capacity)
+}
 print("Independent lanes and preview checked")
 
 // Bury all of an open color under another. Its elephant must still collect.
