@@ -157,6 +157,18 @@ final class Level {
         }
     }
     /// Sand of this color can be collected now.
+    /// Its sand is all behind walls: the elephant sleeps until one opens.
+    func asleep(_ color:Int)->Bool {
+        illustrated && !isOpen(color) && colors.indices.contains{colors[$0]==color && mass[$0]>0}
+    }
+    /// How far into its wake-up an elephant of this color is, or nil when it is not waking.
+    func waking(_ color:Int)->Float? {
+        let opened = colors.indices.filter{colors[$0]==color && released[$0]>0}.map{released[$0]}.min()
+        guard let opened else {return nil}
+        let k = (time-opened)/Self.wakeTime
+        return k>=0 && k<1 ? k:nil
+    }
+    static let wakeTime:Float = 1.1
     func isOpen(_ color:Int)->Bool {
         colors.indices.contains{colors[$0]==color && mass[$0]>0 && (!illustrated || released[$0]>=0)}
     }

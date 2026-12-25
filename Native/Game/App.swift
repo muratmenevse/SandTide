@@ -138,6 +138,14 @@ final class GameController:UIViewController, MTKViewDelegate {
             progress.object(forKey:"playLevel") != nil || cleared>0
         progress.set(true,forKey:"hasOpenedCampaign")
         reset(!progress.bool(forKey:"original"),number:current)
+        #if LEVEL_JUMP
+        // Test builds can open a level directly: -jumpLevel 95
+        let jump = UserDefaults.standard.integer(forKey:"jumpLevel")
+        if (1...Campaign.count).contains(jump) {
+            reset(board.quick,number:jump)
+            showHomeOnReturn = false
+        }
+        #endif
         link = CADisplayLink(target:self,selector:#selector(frame))
         link.preferredFramesPerSecond = 60;link.add(to:.main,forMode:.common)
     }

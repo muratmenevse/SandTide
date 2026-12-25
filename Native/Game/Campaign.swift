@@ -153,7 +153,7 @@ struct Campaign {
         var lanes = [[Tile]](repeating:[],count:plan.lanes)
         var lane = random(plan.lanes)
         for tile in layers.joined() {lanes[lane].append(tile);lane = (lane+1)%plan.lanes}
-        // At most one joins a shift, so every shift still brings progress.
+        // Spaced gap tenths of a shift apart; close spacing can fill a whole shift.
         let first = random(plan.lanes)
         for (k,tile) in scouts.enumerated() {
             let column = (first+k)%plan.lanes

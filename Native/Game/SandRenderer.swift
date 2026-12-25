@@ -58,7 +58,12 @@ final class SandRenderer {
         let data = buffer.contents().assumingMemoryBound(to:SIMD4<Float>.self)
         let u = unit(g.rotation), up = -Int(u.y.rounded())-Level.n*Int(u.x.rounded())
         var count = 0
-        let glow = g.released.map { 0.23*sin(Float.pi*clamp((g.time-$0)/0.55)) }
+        var glow = g.released.map { 0.23*sin(Float.pi*clamp((g.time-$0)/0.55)) }
+        // Sand behind a wall breathes while one of its sleeping elephants is out.
+        let out = g.docked.compactMap{$0?.color}+g.belt.map(\.side)+g.stage.compactMap{$0?.side}
+        let sleeping = Set(out.filter{g.asleep($0)})
+        let breath = 0.12+0.10*sin(g.time*3.2)
+        for s in g.colors.indices where g.released[s]<0 && sleeping.contains(g.colors[s]) {glow[s] += breath}
         for i in g.cells.indices where g.cells[i]>0 {
             let p = Level.point(i)
             let light = (Float(g.cells[i])/255-0.5)*g.t.shade+(g.cells[i+up]==0 ? g.t.highlight : 0)
