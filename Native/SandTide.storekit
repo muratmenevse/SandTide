@@ -1,0 +1,62 @@
+{
+  "identifier": "0F456ABC",
+  "nonRenewingSubscriptions": [],
+  "products": [
+    {
+      "displayPrice": "0.99",
+      "familyShareable": false,
+      "internalID": "1000000000",
+      "localizations": [
+        {
+          "description": "Add 500 test coins.",
+          "displayName": "500 coins",
+          "locale": "en_US"
+        }
+      ],
+      "productID": "com.muratmenevse.sandtide.native.coins.500",
+      "referenceName": "500 coins",
+      "type": "Consumable"
+    },
+    {
+      "displayPrice": "2.49",
+      "familyShareable": false,
+      "internalID": "1000000001",
+      "localizations": [
+        {
+          "description": "Add 1600 test coins.",
+          "displayName": "1600 coins",
+          "locale": "en_US"
+        }
+      ],
+      "productID": "com.muratmenevse.sandtide.native.coins.1600",
+      "referenceName": "1600 coins",
+      "type": "Consumable"
+    },
+    {
+      "displayPrice": "4.99",
+      "familyShareable": false,
+      "internalID": "1000000002",
+      "localizations": [
+        {
+          "description": "Add 3600 test coins.",
+          "displayName": "3600 coins",
+          "locale": "en_US"
+        }
+      ],
+      "productID": "com.muratmenevse.sandtide.native.coins.3600",
+      "referenceName": "3600 coins",
+      "type": "Consumable"
+    }
+  ],
+  "settings": {
+    "_failTransactionsEnabled": false,
+    "_locale": "en_US",
+    "_storefront": "USA",
+    "_storeKitErrors": []
+  },
+  "subscriptionGroups": [],
+  "version": {
+    "major": 3,
+    "minor": 0
+  }
+}

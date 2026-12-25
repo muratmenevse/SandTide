@@ -48,7 +48,7 @@ final class CoinShopController:UIViewController {
             let callback = self.onClose
             self.dismiss(animated:true,completion:callback)
         },for:.touchUpInside)
-        let heading = label("Coin shop",size:30,weight:.heavy,color:.white)
+        let heading = label(LedgerStore.localTest ? "Test coin shop" : "Coin shop",size:30,weight:.heavy,color:.white)
         let top = UIStackView(arrangedSubviews:[heading,close])
         top.alignment = .center
         top.spacing = 12

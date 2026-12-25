@@ -6,7 +6,7 @@ import FirebaseAppCheck
 
 @MainActor
 final class ServerWallet {
-    static let enabled = Bundle.main.object(forInfoDictionaryKey:"SandTideServerWallet") as? Bool == true
+    static let enabled = !LedgerStore.localTest && Bundle.main.object(forInfoDictionaryKey:"SandTideServerWallet") as? Bool == true
 
     static func prepare() {
         if enabled { AppCheck.setAppCheckProviderFactory(DeviceCheckProviderFactory()) }

@@ -38,13 +38,20 @@ struct CoinLedger: Codable, Equatable {
 struct LedgerStore {
     var file = URL.applicationSupportDirectory.appending(path:"sandTideCoinLedger.v1.json")
     var defaults = UserDefaults.standard
+    var migrateLegacy = true
+    static let localTest = _isDebugAssertConfiguration() && ProcessInfo.processInfo.arguments.contains("-localStoreKitTest")
+    static var current: LedgerStore {
+        guard localTest else {return LedgerStore()}
+        return LedgerStore(file:URL.applicationSupportDirectory.appending(path:"sandTideStoreKitTest.json"),
+                           migrateLegacy:false)
+    }
     static let legacyKey = "sandTideCoinLedger.v1"
 
     func load() throws -> CoinLedger {
         do {
             return try decode(Data(contentsOf:file))
         } catch CocoaError.fileReadNoSuchFile {
-            guard let legacy = defaults.object(forKey:Self.legacyKey) else {return CoinLedger()}
+            guard migrateLegacy, let legacy = defaults.object(forKey:Self.legacyKey) else {return CoinLedger()}
             guard let data = legacy as? Data else {throw CocoaError(.fileReadCorruptFile)}
             let ledger = try decode(data)
             try save(ledger)

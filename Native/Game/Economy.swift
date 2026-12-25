@@ -48,7 +48,7 @@ final class CoinWallet {
         guard updated.settle(debit,amount:amount), persist(updated) else {throw ServerWallet.Failure.unavailable}
     }
 
-    init(store:LedgerStore = LedgerStore()) {
+    init(store:LedgerStore = .current) {
         self.store = store
         do {
             ledger = try store.load()
@@ -192,6 +192,7 @@ final class CoinWallet {
 
     private func deliver(_ verification:VerificationResult<StoreKit.Transaction>) async -> Bool {
         guard available, case .verified(let transaction) = verification,
+              (transaction.environment == .xcode) == LedgerStore.localTest,
               transaction.appBundleID == Bundle.main.bundleIdentifier,
               transaction.productType == .consumable,
               transaction.revocationDate==nil,
