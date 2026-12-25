@@ -214,7 +214,6 @@ final class Board: UIView {
             frame.stroke()
         }
         panel(at:680,height:88,alpha:1)
-        panel(at:Self.previewY,height:82,alpha:0.82)
         let incoming = g.upcoming
         text(incoming.isEmpty ? "LAST DELIVERY":"UP NEXT",V(220,743),12,
              UIColor(red:0.62,green:0.75,blue:0.90,alpha:1))
@@ -224,7 +223,6 @@ final class Board: UIView {
         }
         for item in incoming {
             let p = V(Level.dock(item.slot).x,Self.previewY+6)
-            pill(p,78,62,UIColor(red:0.095,green:0.15,blue:0.26,alpha:1),14)
             ctx.saveGState()
             ctx.setAlpha(0.64)
             bottle(item.color,item.capacity,p,0.72)
@@ -368,32 +366,6 @@ final class Board: UIView {
         else if g.belt.isEmpty {hint = g.number==1 ? "Tap the elephant to start" : "Tap an elephant or turn the wheel"}
         else {hint = "Turn the wheel to match the sand"}
         if !g.ended {text(hint,V(220,506),15)}
-        if let ended = g.won ?? g.lost {
-            let f = clamp((g.time-ended-0.22)/t.cardTime)
-            let y = 356+650*pow(1-f,3)-23*sin(.pi*f)
-            let last = g.number==Campaign.count, win = g.won != nil
-            let offerRescue = !win && g.canRescue
-            let offerBonus = win && winCoins>0 && rewardedWinAvailable
-            let extra = offerRescue || offerBonus
-            pill(V(220,y),324,extra ? 262:220,UIColor(red:0.09,green:0.16,blue:0.32,alpha:0.98),28)
-            text(win ? "✦   ★   ✦" : "\(g.stage.count) / \(g.stage.count)",V(220,y-83),28,win ? .systemYellow : .systemOrange)
-            text(win ? (last ? "Journey complete!" : Level.title(g.number)+" clear!") : "Staging full",V(220,y-45),g.art == .watermelon ? 24:27)
-            if win && winCoins>0 {text("+\(winCoins) coins",V(220,y-12),17,gold)}
-            if offerRescue {
-                text("+1 staging slot for this run",V(220,y-12),15,.white)
-                pill(V(220,y+16),258,46,gold,15)
-                text(canAffordRescue ? "Continue  ·  \(rescueCost) coins" : "Get \(rescueCost) coins to continue",V(220,y+16),17,dockInk)
-                if rewardedRescueAvailable {
-                    text("Free video rescue",V(220,y+56),15,.systemMint)
-                }
-            }
-            if offerBonus {
-                pill(V(220,y+16),258,46,gold,15)
-                text("Watch video  ·  +\(winCoins)",V(220,y+16),18,dockInk)
-            }
-            let buttonY = y+(extra ? 94:55)
-            pill(V(220,buttonY),236,48,.systemMint,18)
-            text(win ? (last ? "Replay finale" : "Next level") : "Try again",V(220,buttonY),20,.black)
-        }
+
     }
 }
