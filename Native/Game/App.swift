@@ -5,21 +5,8 @@ import MetalKit
 final class App: UIResponder, UIApplicationDelegate {
     var window:UIWindow?
     func application(_ application:UIApplication,didFinishLaunchingWithOptions options:[UIApplication.LaunchOptionsKey:Any]?) -> Bool {
-        ServerWallet.prepare()
-        SandAnalytics.shared.configure()
         let w = UIWindow(frame:UIScreen.main.bounds)
-        if let game = GameController(bundle:.main) {
-            w.rootViewController = game
-        } else {
-            let failure = UIViewController()
-            let message = UILabel()
-            message.text = "Sand Tide could not start.\nPlease restart the app."
-            message.numberOfLines = 0
-            message.backgroundColor = .systemBackground
-            message.textAlignment = .center
-            failure.view = message
-            w.rootViewController = failure
-        }
+        w.rootViewController = StartupController()
         window = w
         w.makeKeyAndVisible()
         return true
