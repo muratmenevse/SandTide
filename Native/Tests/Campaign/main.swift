@@ -1,28 +1,91 @@
 import Foundation
+// Plays every level in the shipping sand engine.
+// Usage: campaign <difficulty -1|0|1> [careless attempts per level]
+//
+// The planner only uses what the screen shows: open sand, the front elephants,
+// the preview behind them and staging. It never turns the wheel, so it proves a
+// board needs neither hidden information, precise aim nor a purchase.
 let t = try JSONDecoder().decode(Tuning.self,from:Data(contentsOf:URL(fileURLWithPath:"Native/Game/Level.json")))
-let mode = Int(CommandLine.arguments[1])!
-for n in (mode==0 ? 1:12)...Campaign.count {
+let mode = CommandLine.arguments.count>1 ? Int(CommandLine.arguments[1])! : 0
+let careless = CommandLine.arguments.count>2 ? Int(CommandLine.arguments[2])! : 0
+
+func units(_ g:Level)->[Int] {
+    g.pattern?.units ?? g.art?.capacity ?? Array(repeating:100,count:g.colors.count)
+}
+/// Sand of a color that is not yet claimed by an elephant on the belt.
+func unclaimed(_ g:Level,_ color:Int)->Int {
+    let u = units(g)
+    let open = g.colors.indices.filter{g.colors[$0]==color && (!g.illustrated || g.released[$0]>=0)}
+        .map{(g.mass[$0]*u[$0]+g.initial[$0]-1)/g.initial[$0]}.reduce(0,+)
+    return open-g.belt.filter{$0.side==color}.map(\.left).reduce(0,+)
+}
+func plan(_ g:Level){
+    if let i = g.stage.firstIndex(where:{$0.map{unclaimed(g,$0.side)>0} ?? false}) {g.send(i);return}
+    if let i = g.delivered.firstIndex(where:{$0.map{unclaimed(g,$0)>0} ?? false}) {g.send(dock:i);return}
+    // Nothing useful is in front. Wait for current riders, then park one blocker.
+    guard g.belt.isEmpty, g.returns.isEmpty else {return}
+    if let next = g.upcoming.first(where:{g.isOpen($0.color)}) {g.send(dock:next.slot)}
+    else {g.send()}
+}
+struct Result {var won = false, time:Float = 0, peak = 0, sends = 0, blind:Float = 0, choices = 0}
+func play(_ n:Int,seed:UInt64?)->Result {
     let g = Level(t,quick:true,number:n,difficulty:mode)
-    let units = g.pattern?.units ?? g.art?.capacity ?? Array(repeating:100,count:g.colors.count)
-    precondition(g.initial.allSatisfy{$0>0})
-    let tiles = g.waves.flatMap{$0}
-    precondition(tiles.count==g.deliverySizes.count)
-    for c in 0..<4 {
-        let sand = g.colors.indices.filter{g.colors[$0]==c}.map{units[$0]}.reduce(0,+)
-        let space = tiles.indices.filter{tiles[$0]==c}.map{g.deliverySizes[$0]}.reduce(0,+)
-        precondition(sand==space)
-    }
-    for frame in 0..<10800 where !g.ended {
-        if frame%60==0 {
-            let open = g.colors.indices.filter{g.mass[$0]>0 && (!g.illustrated || g.released[$0]>=0)}.map{g.colors[$0]}
-            if let i = g.stage.firstIndex(where:{open.contains($0?.side ?? -1)}) {g.send(i)}
-            else if let i = g.delivered.firstIndex(where:{open.contains($0 ?? -1)}) {g.send(dock:i)}
-            else if g.belt.isEmpty {g.send()}
+    var result = Result(), state = seed ?? 0
+    func random(_ k:Int)->Int {state = state &* 6364136223846793005 &+ 1442695040888963407;return Int(state>>33)%k}
+    g.cue = { cue in if case .send = cue {result.sends += 1} }
+    for frame in 0..<15000 where !g.ended {
+        if seed==nil {
+            if frame%30==0 {
+                let fronts = g.delivered.compactMap{$0}
+                if !fronts.isEmpty && !fronts.contains(where:g.isOpen) && !g.stage.contains(where:{$0.map{g.isOpen($0.side)} ?? false}) {result.blind += 0.5}
+                if Set(fronts).count>1 {result.choices += 1}
+                plan(g)
+            }
+        } else if frame%45==0 {
+            // Taps something at random, ignoring colors and locks.
+            let taps = g.delivered.indices.filter{g.delivered[$0] != nil}.map{$0+10}+g.stage.indices.filter{g.stage[$0] != nil}
+            if !taps.isEmpty {
+                let pick = taps[random(taps.count)]
+                if pick>=10 {g.send(dock:pick-10)} else {g.send(pick)}
+            }
         }
         g.step()
+        result.peak = max(result.peak,g.stage.compactMap{$0}.count)
     }
-    print(n,mode,g.won != nil ? "WIN":"FAIL",Int(g.time),g.mass)
-    if g.won == nil {print(g.belt.map{$0.left},g.stage.map{$0?.left},g.delivered,g.cells.filter{$0>0}.count)}
-    fflush(stdout)
-    precondition(g.won != nil && g.mass.allSatisfy{$0==0})
+    result.won = g.won != nil && g.mass.allSatisfy{$0==0} && g.waitingCount==0 && g.stage.allSatisfy{$0==nil}
+    result.time = g.time
+    return result
 }
+
+precondition(Set((1...Campaign.count).map(Campaign.name)).count==Campaign.count)
+precondition(Campaign.chapters.count*Campaign.chapterLength==Campaign.count)
+var lines = [String](repeating:"",count:Campaign.count+1), failed = [Int]()
+let lock = NSLock()
+DispatchQueue.concurrentPerform(iterations:Campaign.count){ index in
+    let n = index+1
+    let g = Level(t,quick:true,number:n,difficulty:mode)
+    let tiles = g.lanes.flatMap{$0}
+    var ok = g.initial.allSatisfy{$0>0}
+    // Every elephant's color exists and its capacity is needed, exactly.
+    for c in 0..<Campaign.colorCount {
+        let sand = g.colors.indices.filter{g.colors[$0]==c}.map{units(g)[$0]}.reduce(0,+)
+        ok = ok && sand==tiles.filter{$0.color==c}.map(\.size).reduce(0,+)
+    }
+    // An open color always has room, because later layers never reuse it.
+    ok = ok && (g.pattern == nil || Set(g.colors).count==g.colors.count)
+    // The opening always offers a playable elephant.
+    ok = ok && g.delivered.contains{$0.map(g.isOpen) ?? false}
+    let r = play(n,seed:nil)
+    // Two free staging slots remain even on the hardest board.
+    ok = ok && r.won && r.peak<=3
+    var wins = 0
+    for k in 0..<careless where play(n,seed:UInt64(n*1000+k)).won {wins += 1}
+    let sizes = tiles.map(\.size)
+    lock.lock()
+    lines[n] = "\(n)\t\(Campaign.tier(n))\t\(ok ? "OK":"FAIL")\telephants \(tiles.count)\tshown \(sizes.min()!*2)-\(sizes.max()!*2)\ttime \(Int(r.time))\tpeak \(r.peak)\twait \(Int(r.blind))\tchoices \(r.choices)"+(careless>0 ? "\tcareless \(wins*100/careless)":"")
+    if !ok {failed.append(n)}
+    lock.unlock()
+}
+print(lines.dropFirst().joined(separator:"\n"))
+print("Difficulty \(mode): \(Campaign.count-failed.count) of \(Campaign.count) levels won with visible information only")
+if !failed.isEmpty {print("Failed: \(failed.sorted())");exit(1)}

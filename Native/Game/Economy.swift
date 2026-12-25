@@ -75,7 +75,25 @@ final class CoinWallet {
     }
 
     func rewardAmount(for level:Int) -> Int {
-        level.isMultiple(of:10) ? 50 : 25
+        switch Campaign.tier(level) {
+        case .relief,.normal: return 20
+        case .hard: return 40
+        case .finale: return 75
+        }
+    }
+
+    private var today: Int {
+        Calendar(identifier:.gregorian).dateComponents([.day],from:DateComponents(
+            calendar:Calendar(identifier:.gregorian),year:2026,month:1,day:1).date!,to:Date()).day ?? 0
+    }
+    var dailyGift: (step:Int, coins:Int)? {available ? ledger.gift(on:today) : nil}
+
+    @discardableResult
+    func claimDailyGift() -> Int {
+        var updated = ledger
+        guard let amount = updated.claimGift(on:today), persist(updated) else {return 0}
+        SandAnalytics.shared.coins(amount,source:"daily_gift",balance:balance)
+        return amount
     }
 
     @discardableResult

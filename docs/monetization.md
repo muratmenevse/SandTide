@@ -9,13 +9,21 @@ Initial test economy:
 | Item | Amount |
 | --- | ---: |
 | Starting balance, once per local player | 150 coins |
-| First clear of a regular level | 25 coins |
-| First clear of a chapter finale | 50 coins |
+| First clear of a regular level | 20 coins |
+| First clear of a hard level | 40 coins |
+| First clear of a chapter finale | 75 coins |
+| Daily gift, days 1–7 | 15, 20, 25, 30, 35, 40, 75 coins |
 | Rescue after an overflow | 75 coins |
 | Optional rewarded shop view | 25 coins |
 | Optional first-clear reward bonus | Same value as the first-clear reward |
 
-A rescue provides temporary relief in the existing run, a meaningful alternative to starting over. Three regular first clears fund one rescue. Replays do not mint more first-clear or bonus rewards. Currency has no expiry. Adjust the earn and spend rates using playtesting and difficulty data.
+A rescue provides temporary relief in the existing run, a meaningful alternative to starting over. A finale or four regular first clears fund one rescue. A full chapter pays 255–295 coins. Missing a day restarts the gift week. Replays do not mint more first-clear or bonus rewards. Currency has no expiry. Adjust the earn and spend rates using playtesting and difficulty data.
+
+### Difficulty cadence
+
+Each ten-level chapter has relief levels (1 and 6), hard levels (5 and 8, from the third chapter) and a finale (10). Hard boards earn more and are labelled before play. Rescue demand should come from choices on those boards, never from an unwinnable deal: the campaign test clears all 250 levels at every adaptive setting without spending, turning the wheel or using hidden information. Keep that test passing before tuning revenue.
+
+Compare first-attempt win rate by `level_tier` after launch. Starting targets, to be replaced by real data: relief 90%, normal 65–80%, hard and finale 35–50%.
 
 ## In-app purchase shop
 

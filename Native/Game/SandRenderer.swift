@@ -20,7 +20,7 @@ final class SandRenderer {
         float2 p = (g.xy+q*(0.91*params.w))*params.z;
         float2 r = float2(p.x*params.x-p.y*params.y,p.x*params.y+p.y*params.x);
         half3 tint = g.w<1.5 ? half3(.255,.73,1.) : g.w<2.5 ? half3(1.,.322,.522) :
-                     g.w<3.5 ? half3(1.,.74,.18) : half3(.14,.89,.61);
+                     g.w<3.5 ? half3(1.,.74,.18) : g.w<4.5 ? half3(.14,.89,.61) : half3(.64,.43,1.);
         return {float4(r.x/164.,-r.y/164.,0,1),q,tint+half(g.z)};
     }
     fragment half4 shade(Out in [[stage_in]]) {

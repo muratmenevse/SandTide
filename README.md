@@ -76,3 +76,13 @@ The expanded layout uses a 135-unit sand span, a 160-unit wheel radius and a 190
 Keep the Firebase plist in `Native/Game/GoogleService-Info.plist` and out of Git. Run `install -m 755 qa/pre-push .git/hooks/pre-push` in a fresh clone with no existing push hook. If you use a custom hooks directory or an existing hook, integrate the check there. It checks outgoing commits for common key formats and private filenames without printing values. Review staged changes as well.
 
 Run the wallet regression tests from the repository root on macOS with `swiftc Native/Game/CoinLedger.swift Native/Tests/Wallet/main.swift -o /tmp/sand-wallet-test && /tmp/sand-wallet-test`.
+
+## Native campaign: 250 levels
+
+[Campaign.swift](Native/Game/Campaign.swift) builds 25 chapters of ten deterministic levels. Elephants wait in three independent lanes, and taking one reveals only the elephant behind it. Badges show twice the internal capacity: 50 on level 1, 40 in the first chapter and 20 or less from level 171. Each board is dealt from a winning order. Supply always equals sand, colors never repeat on generated boards, and later levels place more locked colors at the front.
+
+Run the campaign check for each adaptive setting (-1, 0, 1) after any change to levels, suction or `Level.json`. An optional second argument simulates that many careless players per level to show the difficulty curve.
+
+```bash
+swiftc -O Native/Game/{Level,SandArt,Campaign}.swift Native/Tests/Campaign/main.swift -o /tmp/sand-campaign && /tmp/sand-campaign 0
+```

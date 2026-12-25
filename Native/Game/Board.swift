@@ -5,7 +5,8 @@ extension SIMD2 where Scalar==Float {
 }
 let hub = V(220,272)
 let palette = [UIColor(red:0.255,green:0.73,blue:1,alpha:1),UIColor(red:1,green:0.322,blue:0.522,alpha:1),
-               UIColor(red:1,green:0.74,blue:0.18,alpha:1),UIColor(red:0.14,green:0.89,blue:0.61,alpha:1)]
+               UIColor(red:1,green:0.74,blue:0.18,alpha:1),UIColor(red:0.14,green:0.89,blue:0.61,alpha:1),
+               UIColor(red:0.64,green:0.43,blue:1,alpha:1)]
 final class Board: UIView {
     private let hub = V(220,272)
     var level: Level! {didSet {wallRevision = -1}}
@@ -88,6 +89,7 @@ final class Board: UIView {
     var quick = true
     private let art = ["B","P"].map { prefix in (0...10).map { UIImage(named:prefix+String($0))! } }
     private let tray = UIImage(named:"Tray")!
+    private let lock = UIImage(systemName:"lock.fill")!.withTintColor(.white,renderingMode:.alwaysOriginal)
     private var ctx:CGContext {UIGraphicsGetCurrentContext()!}
     private func box(_ p:V,_ w:Float,_ h:Float)->CGRect {
         CGRect(x:CGFloat(p.x-w/2),y:CGFloat(p.y-h/2),width:CGFloat(w),height:CGFloat(h))
@@ -216,7 +218,7 @@ final class Board: UIView {
         panel(at:680,height:88,alpha:1)
         panel(at:Self.previewY,height:82,alpha:0.82)
         let incoming = g.upcoming
-        text(incoming.isEmpty ? "LAST DELIVERY":"UP NEXT",V(220,743),12,
+        text(incoming.isEmpty ? "LAST ELEPHANTS":"UP NEXT  ·  \(g.waitingCount) LEFT",V(220,743),12,
              UIColor(red:0.62,green:0.75,blue:0.90,alpha:1))
         if incoming.isEmpty {
             text("—",V(220,Self.previewY),16,dockEdge)
@@ -270,7 +272,9 @@ final class Board: UIView {
         text("LEVEL  "+String(g.number),V(111,22),15,steel)
         text(String(g.mass.filter{$0==0}.count)+" / "+String(g.mass.count),V(111,44),18)
         if g.illustrated {
-            text(Level.title(g.number),V(216,31),16,.white)
+            let tier = Campaign.tier(g.number), marked = tier == .hard || tier == .finale
+            text(Level.title(g.number),V(216,marked ? 24:31),16,.white)
+            if marked {text(tier == .hard ? "HARD":"FINALE",V(216,43),11,tier == .hard ? .systemOrange:gold)}
         } else {for i in 1...t.campaign.count {
             let active = i==g.number
             pill(V(220+Float(i-3)*17,32),active ? 13:9,active ? 13:9,
@@ -287,7 +291,13 @@ final class Board: UIView {
             guard let s = item else {continue}
             let dock = Level.dock(i)
             pill(dock,82,72,UIColor(red:0.13,green:0.21,blue:0.36,alpha:1),17)
+            // A lock marks a color whose sand is still behind a wall.
+            let open = g.isOpen(s)
+            ctx.saveGState()
+            ctx.setAlpha(open ? 1:0.5)
             bottle(s,g.sizes[i],dock,t.deliveryScale,design:g.designs[i])
+            ctx.restoreGState()
+            if !open {lock.draw(in:box(dock+V(-30,-25),14,18))}
         }
         for (i,item) in g.stage.enumerated(){
             guard let b = item else {continue}

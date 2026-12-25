@@ -12,6 +12,7 @@ final class JourneyController:UIViewController {
     private let close = UIButton(type:.system)
     private let coins = UIButton(type:.custom)
     private let wallet = CoinWallet.shared
+    private let gift = UIButton(type:.system)
     private let routes = CALayer()
     private let progressBar = UIProgressView(progressViewStyle:.default)
     private let accent = UIColor(red:0.64,green:0.86,blue:1,alpha:1)
@@ -29,7 +30,7 @@ final class JourneyController:UIViewController {
 
     override func viewDidLoad(){
         super.viewDidLoad()
-        for item in [sky,scroll,titleView,progress,progressBar,action,close,coins] as [UIView] {view.addSubview(item)}
+        for item in [sky,scroll,titleView,progress,progressBar,action,gift,close,coins] as [UIView] {view.addSubview(item)}
         scroll.layer.addSublayer(routes)
         sky.contentMode = .redraw
         scroll.showsVerticalScrollIndicator = false
@@ -44,6 +45,20 @@ final class JourneyController:UIViewController {
         progressBar.progressTintColor = accent
         progressBar.trackTintColor = .white.withAlphaComponent(0.15)
         close.isHidden = playing==nil
+        gift.layer.cornerRadius = 22
+        gift.layer.borderWidth = 1.5
+        gift.layer.borderColor = UIColor.systemYellow.withAlphaComponent(0.7).cgColor
+        gift.backgroundColor = ink
+        gift.tintColor = .systemYellow
+        gift.titleLabel?.font = .systemFont(ofSize:15,weight:.bold)
+        gift.setImage(UIImage(systemName:"gift.fill"),for:.normal)
+        gift.addAction(UIAction { [weak self] _ in
+            guard let self else {return}
+            let amount = self.wallet.claimDailyGift()
+            if amount>0 {UIAccessibility.post(notification:.announcement,argument:"\(amount) coins collected")}
+            self.refreshGift()
+        },for:.touchUpInside)
+        refreshGift()
         var coinStyle = UIButton.Configuration.plain()
         coinStyle.image = UIImage(systemName:"star.circle.fill")
         coinStyle.imagePadding = 5
@@ -77,6 +92,12 @@ final class JourneyController:UIViewController {
             self.finish(self.playing==self.nextLevel ? nil:self.nextLevel)
         },for:.touchUpInside)
     }
+    private func refreshGift(){
+        let next = wallet.dailyGift
+        gift.isHidden = next==nil
+        if let next {gift.setTitle("  Day \(next.step+1) gift  ·  +\(next.coins) coins",for:.normal)}
+        view.setNeedsLayout()
+    }
     @objc private func refreshCoins(){
         coins.configuration?.title = wallet.balance.formatted()
         coins.accessibilityValue = "\(wallet.balance) coins"
@@ -109,7 +130,8 @@ final class JourneyController:UIViewController {
         progressBar.frame = CGRect(x:r.minX+22,y:r.minY+72,width:r.width-44,height:4)
         let width = min(340,r.width-36)
         action.frame = CGRect(x:r.midX-width/2,y:r.maxY-60,width:width,height:50)
-        scroll.frame = CGRect(x:r.minX,y:r.minY+87,width:r.width,height:max(1,r.height-158))
+        gift.frame = CGRect(x:action.frame.minX,y:action.frame.minY-52,width:width,height:44)
+        scroll.frame = CGRect(x:r.minX,y:r.minY+87,width:r.width,height:max(1,r.height-158-(gift.isHidden ? 0:52)))
         guard previousSize != scroll.bounds.size else {return}
         previousSize = scroll.bounds.size
         scroll.subviews.forEach{$0.removeFromSuperview()}
@@ -125,7 +147,8 @@ final class JourneyController:UIViewController {
         routes.frame = CGRect(origin:.zero,size:scroll.contentSize)
         for (i,name) in Campaign.chapters.enumerated(){
             let cardWidth = min(w-40,410)
-            let card = JourneyPlanet(chapter:i,tint:chapterColors[i])
+            let tint = chapterColors[i%chapterColors.count]
+            let card = JourneyPlanet(chapter:i%chapterColors.count,tint:tint)
             card.frame = CGRect(x:(w-cardWidth)/2,y:CGFloat(i)*chapterHeight+14,width:cardWidth,height:112)
             card.layer.cornerRadius = 22
             card.clipsToBounds = true
@@ -137,7 +160,7 @@ final class JourneyController:UIViewController {
             title.font = .systemFont(ofSize:23,weight:.heavy)
             let subtitle = UILabel(frame:CGRect(x:18,y:65,width:cardWidth-100,height:18))
             subtitle.text = "Levels \(i*10+1)–\((i+1)*10)"
-            subtitle.textColor = chapterColors[i]
+            subtitle.textColor = tint
             subtitle.font = .monospacedDigitSystemFont(ofSize:13,weight:.semibold)
             card.addSubview(title)
             card.addSubview(subtitle)
@@ -145,8 +168,8 @@ final class JourneyController:UIViewController {
         }
         for n in 1...Campaign.count {
             let p = point(n)
-            let tint = chapterColors[(n-1)/10]
-            let finale = n%10==0
+            let tint = chapterColors[(n-1)/10%chapterColors.count]
+            let finale = n%10==0, hard = Campaign.tier(n) == .hard
             let done = n<=cleared, active = !done && n==nextLevel
             if n%10 != 0 {
                 let q = point(n+1)
@@ -177,13 +200,13 @@ final class JourneyController:UIViewController {
             tile.titleLabel?.font = .systemFont(ofSize:active ? 25:20,weight:.heavy)
             tile.setTitleColor(n<=nextLevel ? ink:.lightGray,for:.normal)
             tile.isEnabled = n<=nextLevel
-            tile.accessibilityLabel = "Level \(n), "+Level.title(n)+(done ? ", completed":active ? ", next":", locked")
+            tile.accessibilityLabel = "Level \(n), "+Level.title(n)+(done ? ", completed":active ? ", next":", locked")+(hard ? ", hard":"")
             tile.addAction(UIAction { [weak self] _ in
                 guard let self else {return}
                 self.finish(n==self.playing ? nil:n)
             },for:.touchUpInside)
-            let badge = UIImageView(image:UIImage(systemName:done ? "checkmark.circle.fill":active ? "sparkle":finale ? "flag.fill":"lock.fill"))
-            badge.tintColor = active ? .systemYellow:.white
+            let badge = UIImageView(image:UIImage(systemName:done ? "checkmark.circle.fill":active ? "sparkle":finale ? "flag.fill":hard ? "flame.fill":"lock.fill"))
+            badge.tintColor = active ? .systemYellow:hard && !done ? .systemOrange:.white
             badge.backgroundColor = ink
             badge.layer.cornerRadius = 10
             badge.frame = CGRect(x:diameter-17,y:0,width:20,height:20)

@@ -27,8 +27,9 @@ for direction:Float in [-1,1] {
 }
 // Pink remains behind the watermelon rind throughout this lap.
 let lap = Level(t,quick:false,number:7)
-precondition(lap.send(dock:2))
-let rider = lap.belt[0]
+let rider = Bottle(1,20)
+rider.angle = lap.landing
+lap.belt.append(rider)
 while rider.age<t.jumpTime {lap.step()}
 precondition(rider.angle==lap.landing && rider.angle>Level.bridge+t.beltGap/2 && rider.angle<tau/4)
 for _ in 0..<90 {lap.step()}
@@ -58,7 +59,11 @@ for mode in 0...3 {
     let relativeSpeed = t.beltSpeed*tau/360 - 0.007/Level.dt
     let frames = mode==3 ? Int(3*tau/relativeSpeed/Level.dt) : 5400
     for frame in 0..<frames {
-        if mode==2 && frame<740,let b = g.belt.first {g.rotation = b.angle+tau/4}
+        if mode==2 && frame<740,let b = g.belt.first {
+            // Hold the other color in front of the first elephant for its lap.
+            let wrong = g.colors.firstIndex(where:{$0 != b.side})!
+            g.rotation = b.angle+tau/4-Float(wrong)*g.span
+        }
         else if mode==2 {g.rotation = 0}
         if mode==3 {g.rotation += 0.007}
         if frame%35==0 && (mode != 2 || frame==0 || frame>740) {
@@ -70,7 +75,7 @@ for mode in 0...3 {
         if g.won != nil && g.available==5 {break}
     }
     print(mode,g.won as Any,landed,staged,g.available)
-    precondition(g.won != nil && pops==2 && landed==200 && g.available==5 && !g.cells.contains(where:{$0 != 0}))
+    precondition(g.won != nil && pops==g.lanes.flatMap{$0}.count && landed==200 && g.available==5 && !g.cells.contains(where:{$0 != 0}))
     if mode==2 {precondition(staged>0)}
 }
 precondition(t.campaign.count==5)
@@ -136,18 +141,29 @@ precondition(jam.lost != nil && !jam.rescue())
 print("One-time rescue and preserved sand checked")
 
 let preview = Level(t,quick:true,number:4)
-let queued = preview.upcoming
-precondition(!queued.isEmpty && preview.delivered.compactMap{$0}.count>1)
-let firstRow = preview.delivered
-let firstSlot = preview.nextSlot!
-precondition(preview.send(dock:firstSlot))
-precondition(preview.upcoming.map{$0.color}==queued.map{$0.color})
-precondition(preview.upcoming.map{$0.capacity}==queued.map{$0.capacity})
-precondition(!preview.send(dock:firstSlot) && !preview.send(dock:3))
-for slot in firstRow.indices where firstRow[slot] != nil && slot != firstSlot {
-    precondition(preview.send(dock:slot))
+let queued = preview.upcoming, firstRow = preview.delivered
+precondition(queued.count==3 && firstRow.allSatisfy{$0 != nil})
+let waiting = preview.waitingCount
+precondition(preview.send(dock:1) && !preview.send(dock:3))
+// Only the chosen lane moves, and it reveals exactly what was previewed.
+precondition(preview.delivered[1]==queued[1].color && preview.sizes[1]==queued[1].capacity)
+precondition(preview.delivered[0]==firstRow[0] && preview.delivered[2]==firstRow[2])
+precondition(preview.waitingCount==waiting-1)
+print("Independent lanes and preview checked")
+
+// Bury all of an open color under another. Its elephant must still collect.
+let buried = Level(t,quick:false,number:9)
+for i in buried.region.indices where buried.region[i]>0 {
+    let p = Level.point(i)
+    buried.region[i] = hypot(p.x,p.y)<40 ? 2:1
+    buried.chamber[i] = 1
 }
-for item in queued {
-    precondition(preview.delivered[item.slot]==item.color && preview.sizes[item.slot]==item.capacity)
-}
-print("Locked next-wave preview and promotion checked")
+buried.mass = [1,2,3].map{s in buried.region.filter{Int($0)==s}.count}
+buried.released[1] = 0
+let digger = Bottle(buried.colors[1],5)
+digger.age = 1
+digger.angle = buried.landing
+buried.belt.append(digger)
+for _ in 0..<600 where digger.left>0 {buried.step()}
+precondition(digger.left==0)
+print("Buried open sand stays collectable")
