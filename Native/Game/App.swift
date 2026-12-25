@@ -58,7 +58,7 @@ final class StarBackground:UIView {
     }
 }
 
-final class GameController:UIViewController {
+final class GameController:UIViewController, MTKViewDelegate {
     // Only the track annulus carries the tray recess. Keep the HUD and docks fixed.
     private static func boardImage()->UIImage {
         guard let board = UIImage(named:"Board") else {return UIImage()}
@@ -127,6 +127,7 @@ final class GameController:UIViewController {
     override func viewDidLoad(){
         super.viewDidLoad()
         view.backgroundColor = UIColor(red:0.068,green:0.106,blue:0.243,alpha:1)
+        surface.delegate = self
         surface.isPaused = true;surface.isOpaque = false;surface.layer.isOpaque = false
         surface.clearColor = MTLClearColorMake(0,0,0,0)
         surface.backgroundColor = .clear
@@ -289,8 +290,13 @@ final class GameController:UIViewController {
         let shake:CGFloat = UIAccessibility.isReduceMotionEnabled ? 0 : CGFloat(t.shake*(1-clamp(dt/t.shakeTime))*sin(135*dt))
         view.bounds.origin.x = shake
         wheel.transform = CGAffineTransform(rotationAngle:CGFloat(g.rotation))
-        renderer.draw(surface,g);board.setNeedsDisplay()
+        surface.draw()
+        board.setNeedsDisplay()
     }
+    func draw(in view:MTKView) {
+        renderer.draw(view,g)
+    }
+    func mtkView(_ view:MTKView,drawableSizeWillChange size:CGSize) {}
     private func removeMenu(){
         menu?.removeFromSuperview()
         menu = nil
