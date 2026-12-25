@@ -26,12 +26,12 @@ func plan(_ g:Level){
     guard g.belt.isEmpty, g.returns.isEmpty else {return}
     g.send()
 }
-struct Result {var won = false, time:Float = 0, peak = 0, sends = 0, blind:Float = 0, choices = 0, rule = true, colors = 0, frames = 0}
+struct Result {var won = false, time:Float = 0, peak = 0, sends = 0, returns = 0, blind:Float = 0, choices = 0, rule = true, colors = 0, frames = 0}
 func play(_ n:Int,seed:UInt64?)->Result {
     let g = Level(t,quick:true,number:n,difficulty:mode)
     var result = Result(), state = seed ?? 0
     func random(_ k:Int)->Int {state = state &* 6364136223846793005 &+ 1442695040888963407;return Int(state>>33)%k}
-    g.cue = { cue in if case .send = cue {result.sends += 1} }
+    g.cue = { cue in if case .send = cue {result.sends += 1};if case .stage = cue {result.returns += 1} }
     for frame in 0..<15000 where !g.ended {
         if seed==nil {
             if frame%30==0 {
@@ -52,9 +52,9 @@ func play(_ n:Int,seed:UInt64?)->Result {
         // Docks never hold a locked color, and a new shift arrives as soon as
         // they are all empty and an unlocked elephant is waiting.
         let empty = g.delivered.allSatisfy{$0==nil}
-        result.rule = result.rule && !(empty && g.queued.joined().contains{g.isOpen($0.color)})
+        result.rule = result.rule && !(empty && g.queued.joined().contains{$0.early || g.isOpen($0.color)})
         for i in 0..<3 {
-            if let c = g.delivered[i] {result.rule = result.rule && g.isOpen(c)}
+            if let tile = g.docked[i] {result.rule = result.rule && (tile.early || g.isOpen(tile.color))}
         }
         let shown = Set(g.delivered.compactMap{$0}).count
         if shown>0 {result.frames += 1;if shown>1 {result.colors += 1}}
@@ -84,13 +84,13 @@ DispatchQueue.concurrentPerform(iterations:Campaign.count){ index in
     // The opening always offers a playable elephant.
     ok = ok && g.delivered.contains{$0.map(g.isOpen) ?? false}
     let r = play(n,seed:nil)
-    // Two free staging slots remain even on the hardest board.
-    ok = ok && r.won && r.peak<=3 && r.rule
+    // Winnable within the five waiting places.
+    ok = ok && r.won && r.peak<=5 && r.rule
     var wins = 0
     for k in 0..<careless {let c = play(n,seed:UInt64(n*1000+k));ok = ok && c.rule;if c.won {wins += 1}}
     let sizes = tiles.map(\.size)
     lock.lock()
-    lines[n] = "\(n)\t\(Campaign.tier(n))\t\(ok ? "OK":"FAIL")\telephants \(tiles.count)\tshown \(sizes.min()!*2)-\(sizes.max()!*2)\ttime \(Int(r.time))\tpeak \(r.peak)\twait \(Int(r.blind))\tchoices \(r.choices)\tmixed \(r.colors*100/max(1,r.frames))"+(careless>0 ? "\tcareless \(wins*100/careless)":"")
+    lines[n] = "\(n)\t\(Campaign.tier(n))\t\(ok ? "OK":"FAIL")\telephants \(tiles.count)\tshown \(sizes.min()!*2)-\(sizes.max()!*2)\ttime \(Int(r.time))\tpeak \(r.peak)\twait \(Int(r.blind))\tchoices \(r.choices)\treturns \(r.returns)\tmixed \(r.colors*100/max(1,r.frames))"+(careless>0 ? "\tcareless \(wins*100/careless)":"")
     if !ok {failed.append(n)}
     lock.unlock()
 }

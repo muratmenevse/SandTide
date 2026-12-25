@@ -81,12 +81,12 @@ Run the wallet regression tests from the repository root on macOS with `swiftc N
 
 [Campaign.swift](Native/Game/Campaign.swift) builds 25 chapters of ten deterministic levels. Only elephants whose color has open sand can be tapped. Elephants arrive in shifts of up to three: a tapped spot stays empty until the whole shift is sent, then each column supplies its first unlocked elephant. Locked ones wait in Up Next, so a shift can be two or one. Generated boards start with several colors open. Supply always equals sand. Elephant capacity shrinks in later chapters.
 
-This rule currently removes nearly all risk: a simulated player tapping at random wins every level. Difficulty needs a separate mechanic before rescue monetization can matter.
+From level 21, some inner-layer elephants also arrive before their wall opens. They carry a lock and wait in the return area once sent, so the order and timing of sends matter. [Tuned.swift](Native/Game/Tuned.swift) holds their number and spacing for each level, chosen by playing it.
 
 Run the campaign check for each adaptive setting (-1, 0, 1) after any change to levels, suction or `Level.json`. An optional second argument simulates that many careless players per level to show the difficulty curve.
 
 ```bash
-swiftc -O Native/Game/{Level,SandArt,Campaign}.swift Native/Tests/Campaign/main.swift -o /tmp/sand-campaign && /tmp/sand-campaign 0
+swiftc -O Native/Game/{Level,SandArt,Campaign,Tuned}.swift Native/Tests/Campaign/main.swift -o /tmp/sand-campaign && /tmp/sand-campaign 0
 ```
 
 To try late levels on a device, build with the test-only `LEVEL_JUMP` condition. It adds **Settings → Jump to level (test)**, does not record progress or rewards for levels ahead of yours, and is not set in the project, so normal builds never contain it.

@@ -145,11 +145,11 @@ final class Level {
         for i in docked.indices where queued.indices.contains(i) {
             // A picture level can use one color twice. If its open patch runs out,
             // the elephant goes back to wait for the locked one.
-            if let tile = docked[i], !isOpen(tile.color) {queued[i].insert(tile,at:0);docked[i] = nil}
+            if let tile = docked[i], !tile.early, !isOpen(tile.color) {queued[i].insert(tile,at:0);docked[i] = nil}
         }
         guard docked.allSatisfy({$0==nil}) else {return}
         for i in docked.indices where queued.indices.contains(i) {
-            guard let j = queued[i].firstIndex(where:{isOpen($0.color)}) else {continue}
+            guard let j = queued[i].firstIndex(where:{$0.early || isOpen($0.color)}) else {continue}
             docked[i] = queued[i].remove(at:j)
             dockDesigns[i] = served%3;served += 1
             // The opening shift is already in place when a level appears.

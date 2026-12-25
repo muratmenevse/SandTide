@@ -353,6 +353,7 @@ final class Board: UIView {
             }
             pill(dock,82,72,UIColor(red:0.13,green:0.21,blue:0.36,alpha:1),17)
             drawArrival(g,slot:i,color:s,dock:dock)
+            if !g.isOpen(s) && g.arrival(i)>=1 {lock.draw(in:box(dock+V(-30,-25),14,18))}
         }
         drawShiftNotice(g)
         for (i,item) in g.stage.enumerated(){
@@ -428,6 +429,7 @@ final class Board: UIView {
         }
         let hint:String
         if g.available==0 {hint = "Wait for a tray to return"}
+        else if g.delivered.contains(where:{$0.map{!g.isOpen($0)} ?? false}) {hint = "A locked elephant will wait in the return area"}
         else if let artHint = g.artHint {hint = artHint}
         else if g.stage.contains(where:{$0 != nil}) {hint = "Tap a parked elephant to send it again"}
         else if g.delivered.compactMap({$0}).count>1 {hint = "Choose an elephant"}

@@ -1,6 +1,7 @@
 import Foundation
 
-struct Tile: Equatable {let color, size:Int}
+/// An `early` elephant arrives before its wall opens and has to wait for it.
+struct Tile: Equatable {let color, size:Int;var early = false}
 
 /// Levels are deterministic, so every shipped board can be checked in advance.
 ///
@@ -56,6 +57,8 @@ struct Campaign {
     struct Deal {
         var capacity:Int
         let lanes:Int
+        /// Inner-layer elephants that arrive early, and their spacing in tenths of a shift.
+        var early = 0, gap = 1
         init(_ n:Int,mode:Int) {
             let chapter = (n-1)/Campaign.chapterLength
             lanes = min(3,n)
@@ -71,6 +74,9 @@ struct Campaign {
             // A loss gives a retry with fewer elephants. Clean wins add more.
             if mode<0 {capacity += 3}
             if mode>0 {capacity -= 1}
+            // Tuned level by level. See Tuned.swift.
+            let row = Array(Tuned.early[min(1,max(-1,mode))+1].utf8)
+            early = Int(row[2*n-2])-48;gap = Int(row[2*n-1])-48
         }
     }
 
@@ -129,14 +135,29 @@ struct Campaign {
             state = state &* 1664525 &+ 1013904223
             return Int(state>>8)%upper
         }
-        var lanes = [[Tile]](repeating:[],count:plan.lanes)
-        var lane = random(plan.lanes)
-        for regions in groups {
+        var layers = groups.map { regions -> [Tile] in
             var tiles = regions.flatMap { s in
                 split(units[s],maximum:plan.capacity,variation:1+random(3)).map{Tile(color:colors[s],size:$0)}
             }
             for i in stride(from:tiles.count-1,to:0,by:-1) {tiles.swapAt(i,random(i+1))}
-            for tile in tiles {lanes[lane].append(tile);lane = (lane+1)%plan.lanes}
+            return tiles
+        }
+        // Early elephants come from the inner layers, the next wall's first.
+        var scouts = [Tile]()
+        for g in layers.indices.dropFirst() {
+            while scouts.count<plan.early && !layers[g].isEmpty {
+                var tile = layers[g].removeLast();tile.early = true
+                scouts.append(tile)
+            }
+        }
+        var lanes = [[Tile]](repeating:[],count:plan.lanes)
+        var lane = random(plan.lanes)
+        for tile in layers.joined() {lanes[lane].append(tile);lane = (lane+1)%plan.lanes}
+        // At most one joins a shift, so every shift still brings progress.
+        let first = random(plan.lanes)
+        for (k,tile) in scouts.enumerated() {
+            let column = (first+k)%plan.lanes
+            lanes[column].insert(tile,at:min(lanes[column].count,1+k*plan.gap/10))
         }
         return lanes
     }
