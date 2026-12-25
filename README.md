@@ -86,3 +86,9 @@ Run the campaign check for each adaptive setting (-1, 0, 1) after any change to 
 ```bash
 swiftc -O Native/Game/{Level,SandArt,Campaign}.swift Native/Tests/Campaign/main.swift -o /tmp/sand-campaign && /tmp/sand-campaign 0
 ```
+
+To try late levels on a device, build with the test-only `LEVEL_JUMP` condition. It adds **Settings → Jump to level (test)**, does not record progress or rewards for levels ahead of yours, and is not set in the project, so normal builds never contain it.
+
+```bash
+xcodebuild -project Native/SandTide.xcodeproj -scheme SandTide -configuration Release -destination 'generic/platform=iOS' 'SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) LEVEL_JUMP' build
+```

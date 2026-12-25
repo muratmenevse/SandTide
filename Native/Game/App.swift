@@ -333,6 +333,9 @@ final class GameController:UIViewController, MTKViewDelegate {
             panel.addToggle("Haptics",icon:"waveform",isOn:feedback.touch){[weak self] enabled in
                 self?.feedback.touch = enabled
             }
+            #if LEVEL_JUMP
+            panel.addAction("Jump to level (test)",icon:"forward.fill"){[weak self] in self?.askForLevel()}
+            #endif
             if g.number==1 {
                 panel.addAction(board.quick ? "Switch to web start" : "Switch to quick start",icon:"arrow.clockwise"){[weak self] in
                     guard let self else {return}
@@ -361,6 +364,21 @@ final class GameController:UIViewController, MTKViewDelegate {
         view.addSubview(panel)
         UIAccessibility.post(notification:.screenChanged,argument:panel.heading)
     }
+    #if LEVEL_JUMP
+    /// Only in builds that pass LEVEL_JUMP. Progress and rewards need the next
+    /// uncleared level, so a jump ahead earns neither. Paid rescues still spend coins.
+    private func askForLevel(){
+        let alert = UIAlertController(title:"Jump to level",message:"1–\(Campaign.count). Levels ending in 5 or 8 are hard, 0 is a finale.",preferredStyle:.alert)
+        alert.addTextField { $0.keyboardType = .numberPad;$0.placeholder = "225" }
+        alert.addAction(UIAlertAction(title:"Cancel",style:.cancel))
+        alert.addAction(UIAlertAction(title:"Play",style:.default){ [weak self,weak alert] _ in
+            guard let self, let n = Int(alert?.textFields?.first?.text ?? ""), (1...Campaign.count).contains(n) else {return}
+            self.reset(self.board.quick,number:n)
+            self.resumeGame()
+        })
+        present(alert,animated:true)
+    }
+    #endif
     @objc private func walletChanged(){
         board.coinBalance = wallet.balance
         board.rescueCost = wallet.rescueCost
@@ -441,11 +459,15 @@ final class GameController:UIViewController, MTKViewDelegate {
     }
 
     private func beginAttemptIfNeeded(){
+        #if LEVEL_JUMP
+        return // Keep test play out of the difficulty metrics.
+        #else
         guard analyticsAttempt==nil, !demo, !g.ended, SandAnalytics.shared.isEnabled else {return}
         let attempt = LevelAttempt(level:g.number,attempt:SandAnalytics.shared.nextAttempt(level:g.number),
                                    difficulty:attemptDifficulty,beganAt:g.time)
         analyticsAttempt = attempt
         SandAnalytics.shared.log("level_start",attempt.base)
+        #endif
     }
 
     private func recordSend(fromStaging:Bool){
