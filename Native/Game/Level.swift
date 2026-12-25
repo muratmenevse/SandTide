@@ -110,6 +110,11 @@ final class Level {
     private(set) var queued = [[Tile]]()
     private var dockDesigns = [0,1,2]
     private var served = 0
+    /// When the latest shift left Up Next. The board animates it from here.
+    private(set) var shiftAt: Float = -10
+    static let shiftPause:Float = 0.35, shiftRise:Float = 0.42, shiftStagger:Float = 0.09
+    /// 0 until this dock's elephant starts moving up, 1 once it has landed.
+    func arrival(_ i:Int)->Float {clamp((time-shiftAt-Self.shiftPause-Float(i)*Self.shiftStagger)/Self.shiftRise)}
     var lost:Float?
     var ended:Bool { won != nil || lost != nil }
     private var blockedRider:Bottle?
@@ -147,6 +152,8 @@ final class Level {
             guard let j = queued[i].firstIndex(where:{isOpen($0.color)}) else {continue}
             docked[i] = queued[i].remove(at:j)
             dockDesigns[i] = served%3;served += 1
+            // The opening shift is already in place when a level appears.
+            if time>0 {shiftAt = time}
         }
     }
     /// Sand of this color can be collected now.

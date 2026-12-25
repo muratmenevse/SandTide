@@ -224,16 +224,71 @@ final class Board: UIView {
             text("—",V(220,Self.previewY),16,dockEdge)
             return
         }
+        // The next ones pop in once the moving shift has left their spots.
+        let refill = ease((g.time-g.shiftAt-Level.shiftPause-0.18)/0.35)
         for item in incoming {
             let p = V(Level.dock(item.slot).x,Self.previewY+6)
             pill(p,78,62,UIColor(red:0.095,green:0.15,blue:0.26,alpha:1),14)
             ctx.saveGState()
-            ctx.setAlpha(0.64)
-            bottle(item.color,item.capacity,p,0.72)
+            ctx.setAlpha(0.64*CGFloat(refill))
+            bottle(item.color,item.capacity,p,0.72*(0.6+0.4*refill))
             ctx.restoreGState()
-            if !g.isOpen(item.color) {lock.draw(in:box(p+V(-27,-18),12,16))}
+            if refill>=1 && !g.isOpen(item.color) {lock.draw(in:box(p+V(-27,-18),12,16))}
         }
         text("↑",V(390,Self.previewY+4),18,dockEdge)
+    }
+
+    /// Carries an elephant from Up Next into its dock with a hop and a squash.
+    private func drawArrival(_ g:Level,slot i:Int,color s:Int,dock:V){
+        let t = level.t, a = g.arrival(i)
+        if a>=1 {
+            // A short ring of sparks marks each landing.
+            let after = clamp((g.time-g.shiftAt-Level.shiftPause-Float(i)*Level.shiftStagger-Level.shiftRise)/0.3)
+            let landing:Float = after<1 ? sin(.pi*after):0
+            local(dock,0){
+                ctx.scaleBy(x:CGFloat(1+0.12*landing),y:CGFloat(1-0.12*landing))
+                bottle(s,g.sizes[i],.zero,t.deliveryScale,design:g.designs[i])
+            }
+            if after<1 && g.shiftAt>0 && !UIAccessibility.isReduceMotionEnabled {
+                for k in 0..<7 {
+                    let q = dock+unit(Float(k)*tau/7)*(30+24*after)
+                    pill(q,6*(1-after),6*(1-after),k%2==0 ? palette[s]:.white)
+                }
+            }
+            return
+        }
+        // Until it moves, it waits where it sat in Up Next.
+        let start = V(dock.x,Self.previewY+6)
+        if UIAccessibility.isReduceMotionEnabled {
+            ctx.saveGState();ctx.setAlpha(CGFloat(a))
+            bottle(s,g.sizes[i],dock,t.deliveryScale,design:g.designs[i])
+            ctx.restoreGState();return
+        }
+        // Overshoot a little past the dock, then settle back.
+        let u = a-1, f = 1+2.7*u*u*u+1.7*u*u
+        let p = start+(dock-start)*f
+        ctx.saveGState()
+        ctx.setAlpha(CGFloat(0.64+0.36*a))
+        local(p,0.14*sin(.pi*a)*(i==0 ? -1:i==2 ? 1:0)){
+            ctx.scaleBy(x:CGFloat(1-0.1*sin(.pi*a)),y:CGFloat(1+0.14*sin(.pi*a)))
+            bottle(s,g.sizes[i],.zero,0.72+(t.deliveryScale-0.72)*a,design:g.designs[i])
+        }
+        ctx.restoreGState()
+    }
+    /// Says why the row is empty: the shift is done, or nothing is unlocked yet.
+    private func drawShiftNotice(_ g:Level){
+        let since = g.time-g.shiftAt
+        let changing = since<Level.shiftPause+0.12
+        let waiting = !g.ended && g.waitingCount>0 && g.delivered.allSatisfy{$0==nil}
+        guard changing || waiting else {return}
+        let pop = changing ? ease(since/0.14)*(1-ease((since-Level.shiftPause)/0.12)) : 1
+        guard pop>0.01 else {return}
+        local(V(220,680),0,0.7+0.3*pop){
+            ctx.saveGState();ctx.setAlpha(CGFloat(pop))
+            pill(.zero,292,38,changing ? gold:dockEdge,19)
+            text(changing ? "All sent!  Next up  ↑":"Clear sand to unlock more",.zero,16,changing ? dockInk:.white)
+            ctx.restoreGState()
+        }
     }
 
     override func draw(_ rect:CGRect) {
@@ -297,8 +352,9 @@ final class Board: UIView {
                 continue
             }
             pill(dock,82,72,UIColor(red:0.13,green:0.21,blue:0.36,alpha:1),17)
-            bottle(s,g.sizes[i],dock,t.deliveryScale,design:g.designs[i])
+            drawArrival(g,slot:i,color:s,dock:dock)
         }
+        drawShiftNotice(g)
         for (i,item) in g.stage.enumerated(){
             guard let b = item else {continue}
             let f = ease(b.age/t.returnTime)

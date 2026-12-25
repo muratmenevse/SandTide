@@ -542,7 +542,8 @@ final class GameController:UIViewController, MTKViewDelegate {
         if hypot(d.x,d.y)<164 {beginAttemptIfNeeded();drag = atan2(d.y,d.x);return}
         if abs(p.y-Level.dock(1).y)<42 {
             for i in g.delivered.indices where abs(p.x-Level.dock(i).x)<51 {
-                if g.send(dock:i) {recordSend(fromStaging:false)}
+                // An elephant cannot be tapped while it is still moving up.
+                if g.arrival(i)>=1 && g.send(dock:i) {recordSend(fromStaging:false)}
             }
         }
         if abs(p.y-572)<47, let slot = g.stage.indices.min(by:{
