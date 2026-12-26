@@ -335,7 +335,7 @@ final class GameController:UIViewController, MTKViewDelegate {
         case .pause:
             panel.addAction("Resume",icon:"play.fill",primary:true){[weak self] in self?.resumeGame()}
             panel.addAction("Home",icon:"map.fill"){[weak self] in self?.openJourney()}
-            panel.addAction("Coin shop",icon:"star.circle.fill"){[weak self] in self?.showCoinShop()}
+            panel.addAction("Coin shop",icon:"coin"){[weak self] in self?.showCoinShop()}
             panel.addAction("Restart level",icon:"arrow.counterclockwise"){[weak self] in
                 guard let self else {return}
                 self.reset(self.board.quick,number:self.g.number)

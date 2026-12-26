@@ -49,19 +49,19 @@ final class ResultOverlay: UIView {
              x:220,y:y-(extra ? 68:47),size:g.art == .watermelon ? 24:27,color:.white)
 
         if win && winCoins > 0 {
-            coinLine(context,text:"+\(winCoins)",x:220,y:y-(extra ? 29:11),size:18,color:gold)
+            coinLine("🪙 +\(winCoins)",x:220,y:y-(extra ? 29:11),size:18,color:gold)
         }
         if rescue {
             line("+1 staging slot for this run",x:220,y:y-29,size:15,color:.white)
             rounded(context,CGRect(x:91,y:y-4,width:258,height:48),15,gold)
-            coinLine(context,text:canAffordRescue ? "Continue  ·  \(rescueCost)" : "Get \(rescueCost) to continue",
-                     x:220,y:y+20,size:16,color:ink,iconColor:.systemOrange)
+            coinLine(canAffordRescue ? "Continue  ·  🪙 \(rescueCost)" : "Get 🪙 \(rescueCost) to continue",
+                     x:220,y:y+20,size:16,color:ink)
             if rewardedRescueAvailable {
                 line("Free video rescue",x:220,y:y+61,size:15,color:mint)
             }
         } else if bonus {
             rounded(context,CGRect(x:91,y:y+1,width:258,height:48),15,gold)
-            coinLine(context,text:"Watch video  ·  +\(winCoins)",x:220,y:y+25,size:17,color:ink,iconColor:.systemOrange)
+            coinLine("Watch video  ·  🪙 +\(winCoins)",x:220,y:y+25,size:17,color:ink)
         }
         let nextY = y+(extra ? 100:59)
         rounded(context,CGRect(x:102,y:nextY-24,width:236,height:48),18,mint)
@@ -82,20 +82,10 @@ final class ResultOverlay: UIView {
         let bounds = text.size(withAttributes:attributes)
         text.draw(at:CGPoint(x:x-bounds.width/2,y:y-bounds.height/2),withAttributes:attributes)
     }
-    private func coinLine(_ context:CGContext,text value:String,x:CGFloat,y:CGFloat,size:CGFloat,color:UIColor,iconColor:UIColor? = nil) {
-        let attributes:[NSAttributedString.Key:Any] = [
-            .font:UIFont.monospacedDigitSystemFont(ofSize:size,weight:.heavy),
-            .foregroundColor:color
-        ]
-        let string = value as NSString
-        let width = string.size(withAttributes:attributes).width
-        let coinSize:CGFloat = 17
-        let start = x-(width+coinSize+7)/2
-        (iconColor ?? gold).setFill()
-        context.fillEllipse(in:CGRect(x:start,y:y-coinSize/2,width:coinSize,height:coinSize))
-        UIColor(red:0.75,green:0.42,blue:0.04,alpha:1).setStroke()
-        context.strokeEllipse(in:CGRect(x:start+2,y:y-coinSize/2+2,width:coinSize-4,height:coinSize-4))
-        string.draw(at:CGPoint(x:start+coinSize+7,y:y-size*0.62),withAttributes:attributes)
+    private func coinLine(_ value:String,x:CGFloat,y:CGFloat,size:CGFloat,color:UIColor) {
+        let text = Coin.text(value,font:.monospacedDigitSystemFont(ofSize:size,weight:.heavy),color:color)
+        let bounds = text.size()
+        text.draw(at:CGPoint(x:x-bounds.width/2,y:y-bounds.height/2))
     }
 
     override func touchesBegan(_ touches:Set<UITouch>,with event:UIEvent?) {

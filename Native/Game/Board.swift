@@ -373,8 +373,7 @@ final class Board: UIView {
         }}
         text(String(g.belt.count)+" / 5",V(321,44),18,.systemMint)
         pill(V(321,17),83,24,dockInk,12)
-        pill(V(289,17),14,14,gold,7)
-        text("✦",V(289,17),10,dockInk)
+        Coin.draw(in:box(V(290,17),17,17),context:ctx)
         text(String(coinBalance),V(327,17),14,gold)
         drawStaging(g)
         drawDeliveryRows(g)

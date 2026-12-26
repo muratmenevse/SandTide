@@ -88,23 +88,23 @@ final class CoinShopController:UIViewController {
         balance.font = .monospacedDigitSystemFont(ofSize:36,weight:.heavy)
         balance.textColor = gold
         balance.textAlignment = .center
-        let intro = label("🪙 Your balance",size:15,weight:.semibold,color:steel)
+        let intro = label("Your balance",size:15,weight:.semibold,color:steel)
         intro.textAlignment = .center
-        let rescue = label("🪙 \(wallet.rescueCost)  ·  Rescue a run",size:13,weight:.bold,color:mint)
+        let rescue = label("Rescue a run  ·  🪙 \(wallet.rescueCost)",size:13,weight:.bold,color:mint)
         rescue.textAlignment = .center
         addCard([intro,balance,rescue],padding:18)
 
-        content.addArrangedSubview(label("🪙 Coin packs",size:19,weight:.bold,color:.white))
+        content.addArrangedSubview(label("Coin packs",size:19,weight:.bold,color:.white))
         offers.axis = .vertical
         offers.spacing = 10
         content.addArrangedSubview(offers)
         for pack in CoinWallet.Pack.all {addPack(pack)}
 
-        content.addArrangedSubview(label("Earn free 🪙",size:19,weight:.bold,color:.white))
-        let tips = label("Clear new levels to earn 20 🪙, 40 🪙 on hard levels and 75 🪙 at the end of a chapter. Collect a daily gift on the journey map.",size:14,weight:.medium,color:steel)
+        content.addArrangedSubview(label("Earn free coins",size:19,weight:.bold,color:.white))
+        let tips = label("Clear new levels to earn 🪙 20, 🪙 40 on hard levels and 🪙 75 at the end of a chapter. Collect a daily gift on the journey map.",size:14,weight:.medium,color:steel)
         addCard([tips,reward],padding:15)
         reward.heightAnchor.constraint(greaterThanOrEqualToConstant:44).isActive = true
-        style(reward,title:"Watch ad  ·  +\(wallet.rewardedShopCoins) 🪙",enabled:false)
+        style(reward,title:"Watch ad  ·  🪙 +\(wallet.rewardedShopCoins)",enabled:false)
         reward.addAction(UIAction { [weak self] _ in
             Task { await self?.showRewardedAd() }
         },for:.touchUpInside)
@@ -127,9 +127,8 @@ final class CoinShopController:UIViewController {
 
     private func label(_ text:String,size:CGFloat,weight:UIFont.Weight,color:UIColor)->UILabel {
         let view = UILabel()
-        view.text = text
-        view.textColor = color
-        view.font = .systemFont(ofSize:size,weight:weight)
+        view.attributedText = Coin.text(text,font:.systemFont(ofSize:size,weight:weight),color:color)
+        if text.contains("🪙") {view.accessibilityLabel = Coin.spoken(text)}
         view.numberOfLines = 0
         return view
     }
@@ -202,14 +201,9 @@ final class CoinShopController:UIViewController {
         // Define both control states directly. Configuration.plain() automatically
         // dims disabled text, which makes the unavailable state hard to read on ink.
         button.configuration = nil
-        button.setAttributedTitle(NSAttributedString(string:title,attributes:[
-            .font:UIFont.systemFont(ofSize:14,weight:.heavy),
-            .foregroundColor:ink
-        ]),for:.normal)
-        button.setAttributedTitle(NSAttributedString(string:title,attributes:[
-            .font:UIFont.systemFont(ofSize:14,weight:.heavy),
-            .foregroundColor:steel
-        ]),for:.disabled)
+        button.setAttributedTitle(Coin.text(title,font:.systemFont(ofSize:14,weight:.heavy),color:ink),for:.normal)
+        button.setAttributedTitle(Coin.text(title,font:.systemFont(ofSize:14,weight:.heavy),color:steel),for:.disabled)
+        if title.contains("🪙") {button.accessibilityLabel = Coin.spoken(title)}
         button.tintAdjustmentMode = .normal
         button.isEnabled = enabled
         button.backgroundColor = enabled ? gold:ink
@@ -248,13 +242,17 @@ final class CoinShopController:UIViewController {
             }
         }
         let ready = wallet.available && RewardedAds.shared.isReady(.shopCoins)
-        style(reward,title:ready ? "Watch ad  ·  +\(wallet.rewardedShopCoins) 🪙" : "No ads available",
+        style(reward,title:ready ? "Watch ad  ·  🪙 +\(wallet.rewardedShopCoins)" : "No ads available",
               enabled:ready && !busy)
+        if !ready {reward.accessibilityLabel = nil}
     }
 
     @objc private func adAvailabilityChanged() {refreshButtons()}
 
-    @objc private func refreshWallet() {balance.text = wallet.balance.formatted()}
+    @objc private func refreshWallet() {
+        balance.attributedText = Coin.text("🪙 "+wallet.balance.formatted(),font:.monospacedDigitSystemFont(ofSize:36,weight:.heavy),color:gold)
+        balance.accessibilityLabel = "\(wallet.balance) coins"
+    }
 
     private func loadProducts() async {
         guard wallet.available else {
@@ -266,7 +264,7 @@ final class CoinShopController:UIViewController {
             refreshWallet()
             let products = try await wallet.products()
             productsByID = Dictionary(uniqueKeysWithValues:products.map{($0.id,$0)})
-            status.text = products.isEmpty ? "App Store offers are unavailable in this build." : "🪙 Coin purchases are optional."
+            status.text = products.isEmpty ? "App Store offers are unavailable in this build." : "Coin purchases are optional."
         } catch {
             status.text = "Could not sync purchases. Check your connection and reopen the shop."
         }
@@ -282,11 +280,11 @@ final class CoinShopController:UIViewController {
         let result = await wallet.purchase(product)
         SandAnalytics.shared.log("coin_pack_result",["product_id":id,"result":String(describing:result)])
         switch result {
-        case .delivered: status.text = "🪙 Coins added to your balance."
+        case .delivered: status.text = "Coins added to your balance."
         case .cancelled: status.text = "Purchase cancelled."
-        case .pending: status.text = "Purchase pending. 🪙 Coins will be added after approval."
+        case .pending: status.text = "Purchase pending. Coins will be added after approval."
         case .unavailable: status.text = "This coin pack is unavailable."
-        case .failed: status.text = "Could not deliver 🪙. Restart the app to retry pending purchases."
+        case .failed: status.text = "Could not deliver the coins. Restart the app to retry pending purchases."
         }
         busy = false
         refreshButtons()
@@ -298,7 +296,11 @@ final class CoinShopController:UIViewController {
         refreshButtons()
         let completed = await RewardedAds.shared.show(.shopCoins,from:self)
         if completed {
-            status.text = wallet.rewardShopAd() ? "🪙 +\(wallet.rewardedShopCoins)" : "Could not save the reward."
+            let earned = "🪙 +\(wallet.rewardedShopCoins)"
+            if wallet.rewardShopAd() {
+                status.attributedText = Coin.text(earned,font:status.font,color:steel)
+                UIAccessibility.post(notification:.announcement,argument:Coin.spoken(earned))
+            } else {status.text = "Could not save the reward."}
         } else {
             status.text = "No reward earned. You can try again when an ad is available."
         }
@@ -327,55 +329,34 @@ private final class CoinPile:UIView {
         UIColor.black.withAlphaComponent(0.20).setFill()
         c.fillEllipse(in:CGRect(x:3,y:58,width:60,height:9))
 
-        func coin(x:CGFloat,y:CGFloat,w:CGFloat,face:Bool){
+        func coin(x:CGFloat,y:CGFloat,w:CGFloat){
             let top = CGRect(x:x,y:y,width:w,height:w*0.58)
-            let rim = top.offsetBy(dx:0,dy:3)
-            UIColor(red:0.60,green:0.33,blue:0.05,alpha:1).setFill()
-            c.fillEllipse(in:rim)
+            Coin.edge.setFill()
+            c.fillEllipse(in:top.offsetBy(dx:0,dy:3))
             UIColor(red:0.95,green:0.56,blue:0.09,alpha:1).setFill()
             c.fillEllipse(in:top.offsetBy(dx:0,dy:1.8))
-            UIColor(red:1,green:0.81,blue:0.31,alpha:1).setFill()
-            c.fillEllipse(in:top)
-            UIColor(red:1,green:0.94,blue:0.61,alpha:1).setStroke()
-            c.setLineWidth(1.2)
-            c.strokeEllipse(in:top.insetBy(dx:1.6,dy:1.4))
-            if face {
-                UIColor(red:0.81,green:0.46,blue:0.06,alpha:1).setStroke()
-                c.setLineWidth(1)
-                c.strokeEllipse(in:top.insetBy(dx:3.8,dy:3))
-                let star = UIBezierPath()
-                let center = CGPoint(x:top.midX,y:top.midY)
-                for i in 0..<8 {
-                    let a = CGFloat(i) * .pi / 4 - .pi / 2
-                    let r:CGFloat = i.isMultiple(of:2) ? w*0.16:w*0.07
-                    let p = CGPoint(x:center.x+cos(a)*r,y:center.y+sin(a)*r*0.70)
-                    if i==0 {star.move(to:p)} else {star.addLine(to:p)}
-                }
-                star.close()
-                UIColor(red:0.82,green:0.45,blue:0.05,alpha:1).setFill()
-                star.fill()
-            }
+            Coin.draw(in:top,context:c)
         }
 
         func stack(_ x:CGFloat,_ base:CGFloat,_ w:CGFloat,_ count:Int){
             for i in 0..<count {
-                coin(x:x,y:base-CGFloat(i)*4.1-w*0.58,w:w,face:i==count-1)
+                coin(x:x,y:base-CGFloat(i)*4.1-w*0.58,w:w)
             }
         }
 
         switch tier {
         case 0:
             stack(18,58,30,3)
-            coin(x:34,y:53,w:22,face:true)
+            coin(x:34,y:53,w:22)
         case 1:
             stack(8,54,30,6)
             stack(32,59,29,4)
-            coin(x:4,y:54,w:25,face:true)
+            coin(x:4,y:51,w:25)
         default:
             stack(22,53,35,9)
             stack(0,59,29,5)
             stack(37,60,28,6)
-            coin(x:22,y:55,w:28,face:true)
+            coin(x:22,y:50,w:28)
         }
         c.restoreGState()
     }

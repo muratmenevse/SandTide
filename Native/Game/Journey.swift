@@ -60,7 +60,7 @@ final class JourneyController:UIViewController {
         },for:.touchUpInside)
         refreshGift()
         var coinStyle = UIButton.Configuration.plain()
-        coinStyle.image = UIImage(systemName:"star.circle.fill")
+        coinStyle.image = Coin.image(18)
         coinStyle.imagePadding = 5
         coinStyle.contentInsets = NSDirectionalEdgeInsets(top:5,leading:8,bottom:5,trailing:8)
         coinStyle.baseForegroundColor = .systemYellow
@@ -95,7 +95,11 @@ final class JourneyController:UIViewController {
     private func refreshGift(){
         let next = wallet.dailyGift
         gift.isHidden = next==nil
-        if let next {gift.setTitle("  Day \(next.step+1) gift  ·  +\(next.coins) coins",for:.normal)}
+        if let next {
+            let title = "  Day \(next.step+1) gift  ·  🪙 +\(next.coins)"
+            gift.setAttributedTitle(Coin.text(title,font:.systemFont(ofSize:15,weight:.bold),color:.systemYellow),for:.normal)
+            gift.accessibilityLabel = Coin.spoken(title)
+        }
         view.setNeedsLayout()
     }
     @objc private func refreshCoins(){

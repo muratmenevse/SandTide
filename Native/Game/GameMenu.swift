@@ -101,7 +101,7 @@ final class GameMenu:UIView {
         let button = UIButton(type:.custom)
         var style = UIButton.Configuration.plain()
         style.title = text
-        style.image = UIImage(systemName:icon)
+        style.image = icon=="coin" ? Coin.image(22):UIImage(systemName:icon)
         style.imagePadding = 10
         style.baseForegroundColor = primary ? ink:.white
         style.contentInsets = NSDirectionalEdgeInsets(top:10,leading:14,bottom:10,trailing:14)
