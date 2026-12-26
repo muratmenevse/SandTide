@@ -67,15 +67,15 @@ for mode in 0...3 {
         else if mode==2 {g.rotation = 0}
         if mode==3 {g.rotation += 0.007}
         if frame%35==0 && (mode != 2 || frame==0 || frame>740) {
-            for i in 0..<5 {_ = g.send(i)}
+            for i in g.stage.indices {_ = g.send(i)}
             g.send()
         }
         g.step()
-        precondition(g.available>=0 && g.available<=5)
-        if g.won != nil && g.available==5 {break}
+        precondition(g.available>=0 && g.available<=Level.plates)
+        if g.won != nil && g.available==Level.plates {break}
     }
     print(mode,g.won as Any,landed,staged,g.available)
-    precondition(g.won != nil && pops==g.lanes.flatMap{$0}.count && landed==200 && g.available==5 && !g.cells.contains(where:{$0 != 0}))
+    precondition(g.won != nil && pops==g.lanes.flatMap{$0}.count && landed==200 && g.available==Level.plates && !g.cells.contains(where:{$0 != 0}))
     if mode==2 {precondition(staged>0)}
 }
 precondition(t.campaign.count==5)
@@ -96,37 +96,37 @@ for number in 1...5 {
                 else {g.send(dock: reverse ? g.delivered.lastIndex(where:{$0 != nil}) : g.nextSlot)}
             }
             g.step()
-            precondition(g.available>=0 && g.available<=5)
-            if g.won != nil && g.available==5 {break}
+            precondition(g.available>=0 && g.available<=Level.plates)
+            if g.won != nil && g.available==Level.plates {break}
         }
         print("Level",number,"reverse",reverse,"won",g.won as Any,"landings",landed)
-        precondition(wins==1 && landed==100*g.colors.count && g.available==5 && g.nextSlot==nil)
+        precondition(wins==1 && landed==100*g.colors.count && g.available==Level.plates && g.nextSlot==nil)
         precondition(!g.cells.contains(where:{$0 != 0}) && g.stage.allSatisfy{$0==nil})
     }
 }
 let jam = Level(t,quick:false,number:4)
 // Isolate the staging system from suction strength and angle changes.
 jam.beam.power = 0
-for i in 0..<6 {
+for i in 0...Level.spaces {
     precondition(jam.send())
     while let b = jam.belt.first, jam.lost==nil {
         let wrong = jam.colors.firstIndex(where:{$0 != b.side})!
         jam.rotation = b.angle+tau/4-Float(wrong)*jam.span
         jam.step()
     }
-    precondition((jam.lost != nil)==(i==5))
+    precondition((jam.lost != nil)==(i==Level.spaces))
 }
 precondition(!jam.send(0))
-print("Overflow checked on sixth return")
+print("Overflow checked on the fourth return")
 let preservedMass = jam.mass
 let preservedDelivery = jam.delivered
 precondition(jam.canRescue && jam.rescue())
-precondition(!jam.ended && !jam.canRescue && jam.stage.count==6)
+precondition(!jam.ended && !jam.canRescue && jam.stage.count==Level.spaces+1)
 precondition(jam.mass==preservedMass && jam.delivered==preservedDelivery)
 precondition(!jam.rescue())
 precondition(jam.stage.allSatisfy{$0 != nil})
 // A second elephant already near the exit should not cause another loss
-// before the player has had a chance to send one of the six staged ones.
+// before the player has had a chance to send one of the four staged ones.
 let waitingRider = Bottle(0,20)
 waitingRider.angle = jam.departure
 waitingRider.age = 1

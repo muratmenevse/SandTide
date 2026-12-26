@@ -84,8 +84,8 @@ DispatchQueue.concurrentPerform(iterations:Campaign.count){ index in
     // The opening always offers a playable elephant.
     ok = ok && g.delivered.contains{$0.map(g.isOpen) ?? false}
     let r = play(n,seed:nil)
-    // Winnable within the five waiting places.
-    ok = ok && r.won && r.peak<=5 && r.rule
+    // Winnable within the waiting places.
+    ok = ok && r.won && r.peak<=Level.spaces && r.rule
     var wins = 0
     for k in 0..<careless {let c = play(n,seed:UInt64(n*1000+k));ok = ok && c.rule;if c.won {wins += 1}}
     let sizes = tiles.map(\.size)

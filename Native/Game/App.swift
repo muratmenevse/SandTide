@@ -562,7 +562,7 @@ final class GameController:UIViewController, MTKViewDelegate {
         }
         if abs(p.y-572)<47, let slot = g.stage.indices.min(by:{
             abs(g.stagePosition($0).x-p.x)<abs(g.stagePosition($1).x-p.x)
-        }), abs(g.stagePosition(slot).x-p.x)<(g.stage.count==6 ? 34:39) {
+        }), abs(g.stagePosition(slot).x-p.x)<44 {
             if g.send(slot) {recordSend(fromStaging:true)}
         }
     }

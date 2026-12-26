@@ -119,7 +119,9 @@ final class Level {
     var ended:Bool { won != nil || lost != nil }
     private var blockedRider:Bottle?
     private var rescueGraceUntil:Float = -1
-    var canRescue:Bool { lost != nil && stage.count == 5 && blockedRider != nil && stage.allSatisfy { $0 != nil } }
+    /// Trays on the belt, and places in the return area.
+    static let plates = 3, spaces = 3
+    var canRescue:Bool { lost != nil && stage.count == Self.spaces && blockedRider != nil && stage.allSatisfy { $0 != nil } }
     @discardableResult func rescue()->Bool {
         guard canRescue,let rider = blockedRider,let index = belt.firstIndex(where: { $0 === rider }) else { return false }
         stage.append(rider)
@@ -133,9 +135,9 @@ final class Level {
     }
     var time: Float = 0, rotation: Float, orbit: Float = 0, freeze: Float = 0
     var won: Float?
-    var belt = [Bottle](), stage = [Bottle?](repeating:nil,count:5)
+    var belt = [Bottle](), stage = [Bottle?](repeating:nil,count:Level.spaces)
     var flights = [Flight](), returns = [(at:Float,angle:Float)]()
-    var available: Int { 5-belt.count-returns.count }
+    var available: Int { Self.plates-belt.count-returns.count }
     var delivered:[Int?] {docked.map{$0?.color}}
     var sizes:[Int] {docked.map{$0?.size ?? 0}}
     var designs:[Int] {dockDesigns}
@@ -177,8 +179,7 @@ final class Level {
     }
     static func dock(_ i:Int)->V {V(Float(112+108*i),680)}
     func stagePosition(_ i:Int)->V {
-        if stage.count == 5 { return V(Float(62+79*i),572) }
-        return V(48+68.8*Float(i),572)
+        V(220+(Float(i)-Float(stage.count-1)/2)*(stage.count<4 ? 100:92),572)
     }
     private static func docks(_ lanes:[[Tile]])->[[Tile]] {
         switch lanes.count {

@@ -52,7 +52,7 @@ final class ResultOverlay: UIView {
             coinLine("🪙 +\(winCoins)",x:220,y:y-(extra ? 29:11),size:18,color:gold)
         }
         if rescue {
-            line("+1 staging slot for this run",x:220,y:y-29,size:15,color:.white)
+            line("+1 return space for this run",x:220,y:y-29,size:15,color:.white)
             rounded(context,CGRect(x:91,y:y-4,width:258,height:48),15,gold)
             coinLine(canAffordRescue ? "Continue  ·  🪙 \(rescueCost)" : "Get 🪙 \(rescueCost) to continue",
                      x:220,y:y+20,size:16,color:ink)

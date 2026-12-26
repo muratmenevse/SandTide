@@ -202,10 +202,10 @@ final class Board: UIView {
         dockEdge.setStroke()
         frame.lineWidth = 1.4
         frame.stroke()
-        let slotWidth:Float = g.stage.count==6 ? 62:72
+        let slotWidth:Float = 82
         for i in g.stage.indices {
             let position = g.stagePosition(i)
-            let reserved = i==5
+            let reserved = i==Level.spaces
             let outline = UIBezierPath(roundedRect:box(position,slotWidth,82),cornerRadius:16)
             UIColor(red:0.13,green:0.21,blue:0.36,alpha:1).setFill()
             outline.fill()
@@ -345,8 +345,8 @@ final class Board: UIView {
                 } else {pill(.zero,15,1.8,steel.withAlphaComponent(0.29))}
             }
         }
-        func slot(_ i:Int)->Float {end+t.beltGap*(Float(i)+0.5)/5}
-        for i in 0..<5 {
+        func slot(_ i:Int)->Float {end+t.beltGap*(Float(i)+0.5)/Float(Level.plates)}
+        for i in 0..<Level.plates {
             let a = slot(i)
             local(hub+unit(a)*184.5,a) {
                 pill(.zero,44,9,UIColor.black.withAlphaComponent(0.23))
@@ -371,7 +371,7 @@ final class Board: UIView {
             pill(V(220+Float(i-3)*17,32),active ? 13:9,active ? 13:9,
                  active ? .systemYellow : i<g.number ? .systemMint : steel.withAlphaComponent(0.42),7)
         }}
-        text(String(g.belt.count)+" / 5",V(321,44),18,.systemMint)
+        text(String(g.belt.count)+" / "+String(Level.plates),V(321,44),18,.systemMint)
         pill(V(321,17),83,24,dockInk,12)
         Coin.draw(in:box(V(290,17),17,17),context:ctx)
         text(String(coinBalance),V(327,17),14,gold)
@@ -399,7 +399,7 @@ final class Board: UIView {
             let start = hub+unit(b.angle)*t.beltRadius
             let target = g.stagePosition(i)
             let pos = start+(target-start)*f-V(0,22*sin(.pi*f))
-            let scale = (t.beltBottleScale+(t.storageScale-t.beltBottleScale)*f)*(g.stage.count==6 ? 0.82:1)
+            let scale = (t.beltBottleScale+(t.storageScale-t.beltBottleScale)*f)
             bottle(b.side,b.left,pos,scale,wrapped(b.angle-tau/4)*(1-f),design:b.design,capacity:b.capacity)
             if f>=1 {
                 if g.asleep(b.side) {drawSnore(g,at:pos,size:0.8)}

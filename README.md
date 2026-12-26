@@ -81,7 +81,7 @@ Run the wallet regression tests from the repository root on macOS with `swiftc N
 
 [Campaign.swift](Native/Game/Campaign.swift) builds 25 chapters of ten deterministic levels. Only elephants whose color has open sand can be tapped. Elephants arrive in shifts of up to three: a tapped spot stays empty until the whole shift is sent, then each column supplies its first unlocked elephant. Locked ones wait in Up Next, so a shift can be two or one. Generated boards start with several colors open. Supply always equals sand. Elephant capacity shrinks in later chapters.
 
-From level 21, some inner-layer elephants also arrive before their wall opens. They sleep until their wall opens, wait in the return area once sent, and wake with a hop when their sand opens, so the order and timing of sends matter. [Tuned.swift](Native/Game/Tuned.swift) holds their number and spacing for each level, chosen by playing it.
+The iOS game has three belt trays and three return spaces (`Level.plates` and `Level.spaces`); a fourth returning elephant ends the run, and a rescue adds one space. From level 21, some inner-layer elephants also arrive before their wall opens. They sleep until their wall opens, wait in the return area once sent, and wake with a hop when their sand opens, so the order and timing of sends matter. [Tuned.swift](Native/Game/Tuned.swift) holds their number and spacing for each level, chosen by playing it.
 
 Run the campaign check for each adaptive setting (-1, 0, 1) after any change to levels, suction or `Level.json`. An optional second argument simulates that many careless players per level to show the difficulty curve.
 
