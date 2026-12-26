@@ -69,6 +69,7 @@ final class GameController:UIViewController, MTKViewDelegate {
     private let stars = StarBackground()
     let wheel = UIImageView(image:UIImage(named:"Wheel"))
     let board = Board()
+    private let resultOverlay = ResultOverlay()
     private let pauseButton = GameMenuButton(symbol:"pause.fill",label:"Pause")
     private let settingsButton = GameMenuButton(symbol:"gearshape.fill",label:"Settings")
     private var menu:GameMenu?
@@ -131,6 +132,9 @@ final class GameController:UIViewController, MTKViewDelegate {
         coinButton.accessibilityLabel = "Coins and shop"
         coinButton.addAction(UIAction { [weak self] _ in self?.showCoinShop() },for:.touchUpInside)
         view.addSubview(coinButton)
+        resultOverlay.isHidden = true
+        resultOverlay.onTap = { [weak self] point in self?.handleResultTap(point) }
+        view.addSubview(resultOverlay)
         wallet.start()
         NotificationCenter.default.addObserver(self,selector:#selector(walletChanged),name:CoinWallet.didChange,object:nil)
         walletChanged()
@@ -209,6 +213,8 @@ final class GameController:UIViewController, MTKViewDelegate {
                                       y:pauseButton.frame.minY,width:controlSize,height:controlSize)
         menu?.frame = view.bounds
         board.frame = CGRect(x:r.midX-220*k,y:top,width:440*k,height:Board.logicalHeight*k)
+        resultOverlay.frame = view.bounds
+        resultOverlay.boardFrame = board.frame
         background.frame = CGRect(x:board.frame.minX,y:top,width:440*k,height:800*k)
         wheel.bounds = CGRect(x:0,y:0,width:440*k,height:800*k)
         coinButton.frame = CGRect(x:board.frame.minX+278*k,y:top+2,width:86*k,height:44)
@@ -221,6 +227,8 @@ final class GameController:UIViewController, MTKViewDelegate {
         }
         staged = false
         bonusClaimed = false
+        resultOverlay.isHidden = true
+        resultOverlay.level = nil
         board.winCoins = 0
         board.rewardedWinAvailable = false
         board.rewardedRescueAvailable = false
@@ -287,6 +295,18 @@ final class GameController:UIViewController, MTKViewDelegate {
         wheel.transform = CGAffineTransform(rotationAngle:CGFloat(g.rotation))
         surface.draw()
         board.setNeedsDisplay()
+        if g.ended {
+            resultOverlay.level = g
+            resultOverlay.winCoins = board.winCoins
+            resultOverlay.rescueCost = wallet.rescueCost
+            resultOverlay.canAffordRescue = board.canAffordRescue
+            resultOverlay.rewardedRescueAvailable = board.rewardedRescueAvailable
+            resultOverlay.rewardedWinAvailable = board.rewardedWinAvailable
+            resultOverlay.isHidden = false
+            resultOverlay.setNeedsDisplay()
+        } else {
+            resultOverlay.isHidden = true
+        }
     }
     func draw(in view:MTKView) {
         renderer.draw(view,g)
@@ -533,20 +553,6 @@ final class GameController:UIViewController, MTKViewDelegate {
             showMenu(.analytics)
             return
         }
-        if let end = g.won ?? g.lost {
-            guard g.time-end>0.9, abs(p.x-220)<140 else {return}
-            let rescue = g.lost != nil && g.canRescue
-            let bonus = g.won != nil && board.rewardedWinAvailable && board.winCoins>0
-            if rescue && abs(p.y-372)<24 {continueForCoins();return}
-            if rescue && board.rewardedRescueAvailable && abs(p.y-412)<18 {offerVideo(.rescue);return}
-            if bonus && abs(p.y-372)<24 {offerVideo(.winBonus);return}
-            let nextButton:Float = (rescue || bonus) ? 450:411
-            if abs(p.y-nextButton)<25 {
-                if g.won != nil && SandAnalytics.shared.shouldAsk {showMenu(.analytics)}
-                else {advanceAfterResult()}
-            }
-            return
-        }
         if hypot(d.x,d.y)<164 {beginAttemptIfNeeded();drag = atan2(d.y,d.x);return}
         if abs(p.y-Level.dock(1).y)<42 {
             for i in g.delivered.indices where abs(p.x-Level.dock(i).x)<51 {
@@ -558,6 +564,22 @@ final class GameController:UIViewController, MTKViewDelegate {
             abs(g.stagePosition($0).x-p.x)<abs(g.stagePosition($1).x-p.x)
         }), abs(g.stagePosition(slot).x-p.x)<(g.stage.count==6 ? 34:39) {
             if g.send(slot) {recordSend(fromStaging:true)}
+        }
+    }
+    private func handleResultTap(_ p:V) {
+        guard !paused, let ended = g.won ?? g.lost,
+              g.time-ended>0.9, abs(p.x-220)<140 else {return}
+        let rescue = g.lost != nil && g.canRescue
+        let bonus = g.won != nil && board.rewardedWinAvailable && board.winCoins>0
+        let y = 356+650*pow(1-clamp((g.time-ended-0.22)/g.t.cardTime),3)
+            - 23*sin(.pi*clamp((g.time-ended-0.22)/g.t.cardTime))
+        if rescue && abs(p.y-(y+20))<24 {continueForCoins();return}
+        if rescue && board.rewardedRescueAvailable && abs(p.y-(y+61))<19 {offerVideo(.rescue);return}
+        if bonus && abs(p.y-(y+25))<24 {offerVideo(.winBonus);return}
+        let nextY = y+(rescue || bonus ? 100:59)
+        if abs(p.y-nextY)<24 {
+            if g.won != nil && SandAnalytics.shared.shouldAsk {showMenu(.analytics)}
+            else {advanceAfterResult()}
         }
     }
     override func touchesMoved(_ touches:Set<UITouch>,with event:UIEvent?){

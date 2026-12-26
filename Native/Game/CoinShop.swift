@@ -48,7 +48,7 @@ final class CoinShopController:UIViewController {
             let callback = self.onClose
             self.dismiss(animated:true,completion:callback)
         },for:.touchUpInside)
-        let heading = label(LedgerStore.localTest ? "Test coin shop" : "Coin shop",size:30,weight:.heavy,color:.white)
+        let heading = label(LedgerStore.localTest ? "🪙 Test coin shop" : "🪙 Coin shop",size:30,weight:.heavy,color:.white)
         let top = UIStackView(arrangedSubviews:[heading,close])
         top.alignment = .center
         top.spacing = 12
@@ -88,23 +88,23 @@ final class CoinShopController:UIViewController {
         balance.font = .monospacedDigitSystemFont(ofSize:36,weight:.heavy)
         balance.textColor = gold
         balance.textAlignment = .center
-        let intro = label("Your balance",size:15,weight:.semibold,color:steel)
+        let intro = label("🪙 Your balance",size:15,weight:.semibold,color:steel)
         intro.textAlignment = .center
-        let rescue = label("\(wallet.rescueCost) coins  ·  Rescue a run",size:13,weight:.bold,color:mint)
+        let rescue = label("🪙 \(wallet.rescueCost)  ·  Rescue a run",size:13,weight:.bold,color:mint)
         rescue.textAlignment = .center
         addCard([intro,balance,rescue],padding:18)
 
-        content.addArrangedSubview(label("Coin packs",size:19,weight:.bold,color:.white))
+        content.addArrangedSubview(label("🪙 Coin packs",size:19,weight:.bold,color:.white))
         offers.axis = .vertical
         offers.spacing = 10
         content.addArrangedSubview(offers)
         for pack in CoinWallet.Pack.all {addPack(pack)}
 
-        content.addArrangedSubview(label("Earn free coins",size:19,weight:.bold,color:.white))
-        let tips = label("Clear new levels to earn 20 coins, 40 on hard levels and 75 at the end of a chapter. Collect a daily gift on the journey map.",size:14,weight:.medium,color:steel)
+        content.addArrangedSubview(label("Earn free 🪙",size:19,weight:.bold,color:.white))
+        let tips = label("Clear new levels to earn 20 🪙, 40 🪙 on hard levels and 75 🪙 at the end of a chapter. Collect a daily gift on the journey map.",size:14,weight:.medium,color:steel)
         addCard([tips,reward],padding:15)
         reward.heightAnchor.constraint(greaterThanOrEqualToConstant:44).isActive = true
-        style(reward,title:"Watch ad  ·  +\(wallet.rewardedShopCoins)",enabled:false)
+        style(reward,title:"Watch ad  ·  +\(wallet.rewardedShopCoins) 🪙",enabled:false)
         reward.addAction(UIAction { [weak self] _ in
             Task { await self?.showRewardedAd() }
         },for:.touchUpInside)
@@ -155,7 +155,7 @@ final class CoinShopController:UIViewController {
         badge.minimumScaleFactor = 0.72
         packBadges[pack.id] = badge
 
-        let amount = label("\(pack.coins.formatted()) coins",size:21,weight:.heavy,color:.white)
+        let amount = label("🪙 \(pack.coins.formatted())",size:21,weight:.heavy,color:.white)
         amount.adjustsFontSizeToFitWidth = true
         amount.minimumScaleFactor = 0.74
         let detail = label("Up to \(pack.coins/wallet.rescueCost) rescues",size:12,weight:.medium,color:steel)
@@ -248,7 +248,7 @@ final class CoinShopController:UIViewController {
             }
         }
         let ready = wallet.available && RewardedAds.shared.isReady(.shopCoins)
-        style(reward,title:ready ? "Watch ad  ·  +\(wallet.rewardedShopCoins)" : "No ads available",
+        style(reward,title:ready ? "Watch ad  ·  +\(wallet.rewardedShopCoins) 🪙" : "No ads available",
               enabled:ready && !busy)
     }
 
@@ -266,7 +266,7 @@ final class CoinShopController:UIViewController {
             refreshWallet()
             let products = try await wallet.products()
             productsByID = Dictionary(uniqueKeysWithValues:products.map{($0.id,$0)})
-            status.text = products.isEmpty ? "App Store offers are unavailable in this build." : "Coin purchases are optional."
+            status.text = products.isEmpty ? "App Store offers are unavailable in this build." : "🪙 Coin purchases are optional."
         } catch {
             status.text = "Could not sync purchases. Check your connection and reopen the shop."
         }
@@ -282,11 +282,11 @@ final class CoinShopController:UIViewController {
         let result = await wallet.purchase(product)
         SandAnalytics.shared.log("coin_pack_result",["product_id":id,"result":String(describing:result)])
         switch result {
-        case .delivered: status.text = "Coins added to your balance."
+        case .delivered: status.text = "🪙 Coins added to your balance."
         case .cancelled: status.text = "Purchase cancelled."
-        case .pending: status.text = "Purchase pending. Coins will be added after approval."
+        case .pending: status.text = "Purchase pending. 🪙 Coins will be added after approval."
         case .unavailable: status.text = "This coin pack is unavailable."
-        case .failed: status.text = "Could not deliver coins. Restart the app to retry pending purchases."
+        case .failed: status.text = "Could not deliver 🪙. Restart the app to retry pending purchases."
         }
         busy = false
         refreshButtons()
@@ -298,7 +298,7 @@ final class CoinShopController:UIViewController {
         refreshButtons()
         let completed = await RewardedAds.shared.show(.shopCoins,from:self)
         if completed {
-            status.text = wallet.rewardShopAd() ? "+\(wallet.rewardedShopCoins) coins" : "Could not save the reward."
+            status.text = wallet.rewardShopAd() ? "🪙 +\(wallet.rewardedShopCoins)" : "Could not save the reward."
         } else {
             status.text = "No reward earned. You can try again when an ad is available."
         }
