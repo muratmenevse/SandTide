@@ -9,6 +9,10 @@ struct Sipper {
     private let ink = UIColor(red:0.045,green:0.085,blue:0.19,alpha:1)
     private var beat:Float { (1+sin(phase))*0.5 }
     let aim:Float
+    /// Eyes closed: this elephant has to wait for its wall to open.
+    var sleepy = false
+    /// 0 to 1 while it wakes up: the eyes pop wide, then settle.
+    var wake:Float = 1
     private var tipY:Float {
         if style==2 {return -41-power*(2+5*beat)}
         return style==0 ? -43-5*power*beat : -36-power*(7+5*beat)
@@ -33,7 +37,16 @@ struct Sipper {
     private func face(_ happy:Bool) {
         if style==2 {
             for side:Float in [-1,1] {
-                oval(V(9*side,-10),4.8,happy ? 1.4:4.8,.black)
+                if sleepy {
+                    let p = V(9*side,-10), lid = UIBezierPath()
+                    lid.move(to:(p-V(3.6,1)).point)
+                    lid.addQuadCurve(to:(p+V(3.6,-1)).point,controlPoint:(p+V(0,3.4)).point)
+                    lid.lineWidth = 2.2;lid.lineCapStyle = .round;UIColor.black.setStroke();lid.stroke()
+                } else {
+                    let pop = 1+0.75*sin(.pi*min(1,wake/0.45))*(wake<0.45 ? 1:max(0,1-(wake-0.45)*4))
+                    oval(V(9*side,-10),4.8*pop,(happy && wake>=1 ? 1.4:4.8)*pop,.black)
+                    if pop>1.05 {oval(V(9*side-1.3*pop,-11.5*pop+1.5),1.6*pop,1.6*pop,.white)}
+                }
             }
             return
         }

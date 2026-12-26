@@ -76,3 +76,21 @@ The expanded layout uses a 135-unit sand span, a 160-unit wheel radius and a 190
 Keep the Firebase plist in `Native/Game/GoogleService-Info.plist` and out of Git. Run `install -m 755 qa/pre-push .git/hooks/pre-push` in a fresh clone with no existing push hook. If you use a custom hooks directory or an existing hook, integrate the check there. It checks outgoing commits for common key formats and private filenames without printing values. Review staged changes as well.
 
 Run the wallet regression tests from the repository root on macOS with `swiftc Native/Game/CoinLedger.swift Native/Tests/Wallet/main.swift -o /tmp/sand-wallet-test && /tmp/sand-wallet-test`.
+
+## Native campaign: 250 levels
+
+[Campaign.swift](Native/Game/Campaign.swift) builds 25 chapters of ten deterministic levels. Only elephants whose color has open sand can be tapped. Elephants arrive in shifts of up to three: a tapped spot stays empty until the whole shift is sent, then each column supplies its first unlocked elephant. Locked ones wait in Up Next, so a shift can be two or one. Generated boards start with several colors open. Supply always equals sand. Elephant capacity shrinks in later chapters.
+
+From level 21, some inner-layer elephants also arrive before their wall opens. They sleep until their wall opens, wait in the return area once sent, and wake with a hop when their sand opens, so the order and timing of sends matter. [Tuned.swift](Native/Game/Tuned.swift) holds their number and spacing for each level, chosen by playing it.
+
+Run the campaign check for each adaptive setting (-1, 0, 1) after any change to levels, suction or `Level.json`. An optional second argument simulates that many careless players per level to show the difficulty curve.
+
+```bash
+swiftc -O Native/Game/{Level,SandArt,Campaign,Tuned}.swift Native/Tests/Campaign/main.swift -o /tmp/sand-campaign && /tmp/sand-campaign 0
+```
+
+To try late levels on a device, build with the test-only `LEVEL_JUMP` condition. It adds **Settings → Jump to level (test)**, does not record progress or rewards for levels ahead of yours, and is not set in the project, so normal builds never contain it.
+
+```bash
+xcodebuild -project Native/SandTide.xcodeproj -scheme SandTide -configuration Release -destination 'generic/platform=iOS' 'SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) LEVEL_JUMP' build
+```

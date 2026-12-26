@@ -20,7 +20,7 @@ final class SandRenderer {
         float2 p = (g.xy+q*(0.91*params.w))*params.z;
         float2 r = float2(p.x*params.x-p.y*params.y,p.x*params.y+p.y*params.x);
         half3 tint = g.w<1.5 ? half3(.255,.73,1.) : g.w<2.5 ? half3(1.,.322,.522) :
-                     g.w<3.5 ? half3(1.,.74,.18) : half3(.14,.89,.61);
+                     g.w<3.5 ? half3(1.,.74,.18) : g.w<4.5 ? half3(.14,.89,.61) : half3(.64,.43,1.);
         return {float4(r.x/164.,-r.y/164.,0,1),q,tint+half(g.z)};
     }
     fragment half4 shade(Out in [[stage_in]]) {
@@ -58,7 +58,12 @@ final class SandRenderer {
         let data = buffer.contents().assumingMemoryBound(to:SIMD4<Float>.self)
         let u = unit(g.rotation), up = -Int(u.y.rounded())-Level.n*Int(u.x.rounded())
         var count = 0
-        let glow = g.released.map { 0.23*sin(Float.pi*clamp((g.time-$0)/0.55)) }
+        var glow = g.released.map { 0.23*sin(Float.pi*clamp((g.time-$0)/0.55)) }
+        // Sand behind a wall breathes while one of its sleeping elephants is out.
+        let out = g.docked.compactMap{$0?.color}+g.belt.map(\.side)+g.stage.compactMap{$0?.side}
+        let sleeping = Set(out.filter{g.asleep($0)})
+        let breath = 0.12+0.10*sin(g.time*3.2)
+        for s in g.colors.indices where g.released[s]<0 && sleeping.contains(g.colors[s]) {glow[s] += breath}
         for i in g.cells.indices where g.cells[i]>0 {
             let p = Level.point(i)
             let light = (Float(g.cells[i])/255-0.5)*g.t.shade+(g.cells[i+up]==0 ? g.t.highlight : 0)

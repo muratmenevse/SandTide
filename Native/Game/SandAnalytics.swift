@@ -98,7 +98,7 @@ struct LevelAttempt {
     var peakStaging = 0
 
     var base:[String:Any] {
-        ["level_number":level,"level_name":Level.title(level),"attempt_number":attempt,"difficulty":difficulty]
+        ["level_number":level,"level_name":Level.title(level),"level_tier":Campaign.tier(level).rawValue,"attempt_number":attempt,"difficulty":difficulty]
     }
 
     func metrics(_ game:Level)->[String:Any] {

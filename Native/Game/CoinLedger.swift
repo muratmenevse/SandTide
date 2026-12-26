@@ -12,6 +12,26 @@ struct CoinLedger: Codable, Equatable {
     var clearedLevels = Set<Int>()
     var bonusLevels = Set<Int>()
     var deliveredTransactions = Set<UInt64>()
+    // Optional, so ledgers saved before daily gifts still load.
+    var giftDay: Int?
+    var giftStreak: Int?
+
+    static let gifts = [15,20,25,30,35,40,75]
+
+    /// The gift waiting on this calendar day, or nil once it has been claimed.
+    /// Consecutive days climb through the week. A missed day starts it again.
+    func gift(on day:Int) -> (step:Int, coins:Int)? {
+        if let giftDay, day <= giftDay {return nil}
+        let step = giftDay == day-1 ? (giftStreak ?? 0)%Self.gifts.count : 0
+        return (step,Self.gifts[step])
+    }
+
+    mutating func claimGift(on day:Int) -> Int? {
+        guard let gift = gift(on:day), credit(gift.coins) else {return nil}
+        giftDay = day
+        giftStreak = gift.step+1
+        return gift.coins
+    }
 
     mutating func settle(_ debit:RescueDebit, amount:Int) -> Bool {
         guard pendingDebit == debit, (1...75).contains(debit.cost),

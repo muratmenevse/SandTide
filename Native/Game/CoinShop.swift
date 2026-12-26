@@ -101,7 +101,7 @@ final class CoinShopController:UIViewController {
         for pack in CoinWallet.Pack.all {addPack(pack)}
 
         content.addArrangedSubview(label("Earn free coins",size:19,weight:.bold,color:.white))
-        let tips = label("Clear new levels to earn 25 coins, or 50 at the end of a chapter.",size:14,weight:.medium,color:steel)
+        let tips = label("Clear new levels to earn 20 coins, 40 on hard levels and 75 at the end of a chapter. Collect a daily gift on the journey map.",size:14,weight:.medium,color:steel)
         addCard([tips,reward],padding:15)
         reward.heightAnchor.constraint(greaterThanOrEqualToConstant:44).isActive = true
         style(reward,title:"Watch ad  ·  +\(wallet.rewardedShopCoins)",enabled:false)

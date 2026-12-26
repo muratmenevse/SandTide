@@ -5,7 +5,8 @@ extension SIMD2 where Scalar==Float {
 }
 let hub = V(220,272)
 let palette = [UIColor(red:0.255,green:0.73,blue:1,alpha:1),UIColor(red:1,green:0.322,blue:0.522,alpha:1),
-               UIColor(red:1,green:0.74,blue:0.18,alpha:1),UIColor(red:0.14,green:0.89,blue:0.61,alpha:1)]
+               UIColor(red:1,green:0.74,blue:0.18,alpha:1),UIColor(red:0.14,green:0.89,blue:0.61,alpha:1),
+               UIColor(red:0.64,green:0.43,blue:1,alpha:1)]
 final class Board: UIView {
     private let hub = V(220,272)
     var level: Level! {didSet {wallRevision = -1}}
@@ -105,17 +106,27 @@ final class Board: UIView {
         ctx.scaleBy(x:CGFloat(scale),y:CGFloat(scale));draw();ctx.restoreGState()
     }
     var look = UserDefaults.standard.object(forKey:"animalStyle") as? Int ?? 3
-    func sipper(_ s:Int,_ design:Int,_ b:Bottle?)->Sipper {
+    func sipper(_ s:Int,_ design:Int,_ b:Bottle?,sleepy:Bool = false,wake:Float = 1)->Sipper {
         Sipper(style:2,power:b?.suction ?? 0,
-               phase:(b?.age ?? 0)*tau*level.t.suctionHz,tint:palette[s],aim:b?.aim ?? 0)
+               phase:(b?.age ?? 0)*tau*level.t.suctionHz,tint:palette[s],aim:b?.aim ?? 0,sleepy:sleepy,wake:wake)
     }
+    /// Sleeps while its sand is behind a wall, and wakes with a hop when it opens.
     private func bottle(_ s:Int,_ left:Int,_ p:V,_ scale:Float,_ a:Float=0,_ b:Bottle?=nil,design:Int=0,capacity:Int?=nil){
         let t = level.t
+        let sleepy = level.asleep(s), wake = sleepy ? nil:level.waking(s)
+        let still = UIAccessibility.isReduceMotionEnabled
         local(p,a,scale){
+            if let k = wake, !still {
+                // A startled hop with a squash on landing.
+                let hop = k<0.5 ? sin(.pi*k/0.5):0
+                let squash = k>=0.5 && k<0.75 ? 0.12*sin(.pi*(k-0.5)/0.25):0
+                ctx.translateBy(x:0,y:CGFloat(-16*hop))
+                ctx.scaleBy(x:CGFloat(1+squash),y:CGFloat(1-squash))
+            }
             let total = b?.capacity ?? capacity ?? left
             let fill = b?.fill ?? clamp(1-Float(left)/Float(total))
             let image = art[s%2][Int(fill*10)]
-            let shape = sipper(s,b?.design ?? design,b)
+            let shape = sipper(s,b?.design ?? design,b,sleepy:sleepy,wake:still ? 1:wake ?? 1)
             let now = level.time
             shape.draw(image,fill:fill,capacity:total,time:now,bottle:b,flights:level.flights,duration:t.flightTime)
             // Count one display unit at the trunk and one when the flight lands.
@@ -216,21 +227,105 @@ final class Board: UIView {
         panel(at:680,height:88,alpha:1)
         panel(at:Self.previewY,height:82,alpha:0.82)
         let incoming = g.upcoming
-        text(incoming.isEmpty ? "LAST DELIVERY":"UP NEXT",V(220,743),12,
+        text(incoming.isEmpty ? "LAST ELEPHANTS":"UP NEXT  ·  \(g.waitingCount) LEFT",V(220,743),12,
              UIColor(red:0.62,green:0.75,blue:0.90,alpha:1))
         if incoming.isEmpty {
             text("—",V(220,Self.previewY),16,dockEdge)
             return
         }
+        // The next ones pop in once the moving shift has left their spots.
+        let refill = ease((g.time-g.shiftAt-Level.shiftPause-0.18)/0.35)
         for item in incoming {
             let p = V(Level.dock(item.slot).x,Self.previewY+6)
             pill(p,78,62,UIColor(red:0.095,green:0.15,blue:0.26,alpha:1),14)
             ctx.saveGState()
-            ctx.setAlpha(0.64)
-            bottle(item.color,item.capacity,p,0.72)
+            ctx.setAlpha(0.64*CGFloat(refill))
+            let waits = !g.isOpen(item.color)
+            bottle(item.color,item.capacity,p,0.72*(0.6+0.4*refill))
             ctx.restoreGState()
+            if refill>=1 {drawWake(g,color:item.color,at:p,size:0.72)}
         }
         text("↑",V(390,Self.previewY+4),18,dockEdge)
+    }
+
+    /// Carries an elephant from Up Next into its dock with a hop and a squash.
+    private func drawArrival(_ g:Level,slot i:Int,color s:Int,dock:V){
+        let t = level.t, a = g.arrival(i)
+        if a>=1 {
+            // A short ring of sparks marks each landing.
+            let after = clamp((g.time-g.shiftAt-Level.shiftPause-Float(i)*Level.shiftStagger-Level.shiftRise)/0.3)
+            let landing:Float = after<1 ? sin(.pi*after):0
+            local(dock,0){
+                ctx.scaleBy(x:CGFloat(1+0.12*landing),y:CGFloat(1-0.12*landing))
+                bottle(s,g.sizes[i],.zero,t.deliveryScale,design:g.designs[i])
+            }
+            if after<1 && g.shiftAt>0 && !UIAccessibility.isReduceMotionEnabled {
+                for k in 0..<7 {
+                    let q = dock+unit(Float(k)*tau/7)*(30+24*after)
+                    pill(q,6*(1-after),6*(1-after),k%2==0 ? palette[s]:.white)
+                }
+            }
+            return
+        }
+        // Until it moves, it waits where it sat in Up Next.
+        let start = V(dock.x,Self.previewY+6)
+        if UIAccessibility.isReduceMotionEnabled {
+            ctx.saveGState();ctx.setAlpha(CGFloat(a))
+            bottle(s,g.sizes[i],dock,t.deliveryScale,design:g.designs[i])
+            ctx.restoreGState();return
+        }
+        // Overshoot a little past the dock, then settle back.
+        let u = a-1, f = 1+2.7*u*u*u+1.7*u*u
+        let p = start+(dock-start)*f
+        ctx.saveGState()
+        ctx.setAlpha(CGFloat(0.64+0.36*a))
+        local(p,0.14*sin(.pi*a)*(i==0 ? -1:i==2 ? 1:0)){
+            ctx.scaleBy(x:CGFloat(1-0.1*sin(.pi*a)),y:CGFloat(1+0.14*sin(.pi*a)))
+            bottle(s,g.sizes[i],.zero,0.72+(t.deliveryScale-0.72)*a,design:g.designs[i])
+        }
+        ctx.restoreGState()
+    }
+    /// A "!" and a ring of sparks in its color as it wakes up.
+    private func drawWake(_ g:Level,color s:Int,at p:V,size:Float = 1){
+        guard let k = g.waking(s), !g.asleep(s) else {return}
+        let pop = ease(min(1,k/0.25)), fade = 1-clamp((k-0.7)/0.3)
+        ctx.saveGState();ctx.setAlpha(CGFloat(fade))
+        let mark = p+V(0,-52-10*pop)*size
+        pill(mark,22*pop*size,26*pop*size,palette[s],CGFloat(11*pop*size))
+        if pop>0.3 {text("!",mark+V(0,1)*size,19*pop*size,.white)}
+        if !UIAccessibility.isReduceMotionEnabled {
+            let r = 22+36*sqrt(k)
+            for j in 0..<8 {
+                let q = p+V(0,-8)*size+unit(Float(j)*tau/8+0.3)*r*size
+                pill(q,6*(1-k)*size,6*(1-k)*size,j%2==0 ? palette[s]:.white,3)
+            }
+        }
+        ctx.restoreGState()
+    }
+    /// Letters drift up from a sleeping elephant's head and fade.
+    private func drawSnore(_ g:Level,at p:V,size:Float = 1){
+        for k in 0..<3 {
+            let f = (g.time*0.55+Float(k)/3).truncatingRemainder(dividingBy:1)
+            let q = p+V(20+10*f+4*sin(f*6+Float(k)),-30-26*f)*size
+            ctx.saveGState();ctx.setAlpha(CGFloat(sin(.pi*f)))
+            text("z",q,(10+5*f)*size,.white)
+            ctx.restoreGState()
+        }
+    }
+    /// Says why the row is empty: the shift is done, or nothing is unlocked yet.
+    private func drawShiftNotice(_ g:Level){
+        let since = g.time-g.shiftAt
+        let changing = since<Level.shiftPause+0.12
+        let waiting = !g.ended && g.waitingCount>0 && g.delivered.allSatisfy{$0==nil}
+        guard changing || waiting else {return}
+        let pop = changing ? ease(since/0.14)*(1-ease((since-Level.shiftPause)/0.12)) : 1
+        guard pop>0.01 else {return}
+        local(V(220,680),0,0.7+0.3*pop){
+            ctx.saveGState();ctx.setAlpha(CGFloat(pop))
+            pill(.zero,292,38,changing ? gold:dockEdge,19)
+            text(changing ? "All sent!  Next up  ↑":"Clear sand to unlock more",.zero,16,changing ? dockInk:.white)
+            ctx.restoreGState()
+        }
     }
 
     override func draw(_ rect:CGRect) {
@@ -270,7 +365,9 @@ final class Board: UIView {
         text("LEVEL  "+String(g.number),V(111,22),15,steel)
         text(String(g.mass.filter{$0==0}.count)+" / "+String(g.mass.count),V(111,44),18)
         if g.illustrated {
-            text(Level.title(g.number),V(216,31),16,.white)
+            let tier = Campaign.tier(g.number), marked = tier == .hard || tier == .finale
+            text(Level.title(g.number),V(216,marked ? 24:31),16,.white)
+            if marked {text(tier == .hard ? "HARD":"FINALE",V(216,43),11,tier == .hard ? .systemOrange:gold)}
         } else {for i in 1...t.campaign.count {
             let active = i==g.number
             pill(V(220+Float(i-3)*17,32),active ? 13:9,active ? 13:9,
@@ -284,11 +381,21 @@ final class Board: UIView {
         drawStaging(g)
         drawDeliveryRows(g)
         for (i,item) in g.delivered.enumerated() {
-            guard let s = item else {continue}
             let dock = Level.dock(i)
+            guard let s = item else {
+                let outline = UIBezierPath(roundedRect:box(dock,82,72),cornerRadius:17)
+                outline.setLineDash([3,4],count:2,phase:0)
+                dockEdge.setStroke();outline.stroke()
+                continue
+            }
             pill(dock,82,72,UIColor(red:0.13,green:0.21,blue:0.36,alpha:1),17)
-            bottle(s,g.sizes[i],dock,t.deliveryScale,design:g.designs[i])
+            drawArrival(g,slot:i,color:s,dock:dock)
+            if g.arrival(i)>=1 {
+                if g.asleep(s) {drawSnore(g,at:dock)}
+                drawWake(g,color:s,at:dock)
+            }
         }
+        drawShiftNotice(g)
         for (i,item) in g.stage.enumerated(){
             guard let b = item else {continue}
             let f = ease(b.age/t.returnTime)
@@ -297,6 +404,10 @@ final class Board: UIView {
             let pos = start+(target-start)*f-V(0,22*sin(.pi*f))
             let scale = (t.beltBottleScale+(t.storageScale-t.beltBottleScale)*f)*(g.stage.count==6 ? 0.82:1)
             bottle(b.side,b.left,pos,scale,wrapped(b.angle-tau/4)*(1-f),design:b.design,capacity:b.capacity)
+            if f>=1 {
+                if g.asleep(b.side) {drawSnore(g,at:pos,size:0.8)}
+                drawWake(g,color:b.side,at:pos,size:0.8)
+            }
         }
         for b in g.belt {
             if b.launchWait>0 {
@@ -362,6 +473,7 @@ final class Board: UIView {
         }
         let hint:String
         if g.available==0 {hint = "Wait for a tray to return"}
+        else if g.delivered.contains(where:{$0.map{g.asleep($0)} ?? false}) {hint = "Sleepy elephants wait until their sand opens"}
         else if let artHint = g.artHint {hint = artHint}
         else if g.stage.contains(where:{$0 != nil}) {hint = "Tap a parked elephant to send it again"}
         else if g.delivered.compactMap({$0}).count>1 {hint = "Choose an elephant"}

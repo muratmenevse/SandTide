@@ -86,7 +86,8 @@ final class Level {
     let t: Tuning
     let art:SandArt?
     let pattern:Campaign?
-    let deliverySizes:[Int]
+    /// One queue per dock. Taking its front elephant reveals the next.
+    let lanes:[[Tile]]
     var illustrated:Bool {art != nil || pattern != nil}
     var beam:SuctionBeam
     var adaptive = true {
@@ -103,12 +104,17 @@ final class Level {
     var accents = [Float](repeating:0,count:n*n)
     var released = [Float](repeating:-10,count:5)
     let number:Int, colors:[Int], span:Float
-    let waves:[[Int]]
-    var delivered = [Int?](repeating:nil,count:3)
-    var sizes = [0,0,0]
-    var designs = [0,0,0]
-    private var serial = 0
-    var deliveryReady = false
+    /// The elephants that can be tapped. Only colors with open sand enter.
+    private(set) var docked = [Tile?](repeating:nil,count:3)
+    /// Elephants still waiting in each column, including locked ones.
+    private(set) var queued = [[Tile]]()
+    private var dockDesigns = [0,1,2]
+    private var served = 0
+    /// When the latest shift left Up Next. The board animates it from here.
+    private(set) var shiftAt: Float = -10
+    static let shiftPause:Float = 0.35, shiftRise:Float = 0.42, shiftStagger:Float = 0.09
+    /// 0 until this dock's elephant starts moving up, 1 once it has landed.
+    func arrival(_ i:Int)->Float {clamp((time-shiftAt-Self.shiftPause-Float(i)*Self.shiftStagger)/Self.shiftRise)}
     var lost:Float?
     var ended:Bool { won != nil || lost != nil }
     private var blockedRider:Bottle?
@@ -126,39 +132,66 @@ final class Level {
         return true
     }
     var time: Float = 0, rotation: Float, orbit: Float = 0, freeze: Float = 0
-    var won: Float?, next = 0
+    var won: Float?
     var belt = [Bottle](), stage = [Bottle?](repeating:nil,count:5)
     var flights = [Flight](), returns = [(at:Float,angle:Float)]()
     var available: Int { 5-belt.count-returns.count }
-    var nextSlot: Int? { delivered.firstIndex(where:{$0 != nil}) }
+    var delivered:[Int?] {docked.map{$0?.color}}
+    var sizes:[Int] {docked.map{$0?.size ?? 0}}
+    var designs:[Int] {dockDesigns}
+    /// Elephants arrive in shifts. Once every dock is empty, each takes the first
+    /// unlocked elephant in its column. Locked ones keep waiting in Up Next.
+    private func fillDocks() {
+        for i in docked.indices where queued.indices.contains(i) {
+            // A picture level can use one color twice. If its open patch runs out,
+            // the elephant goes back to wait for the locked one.
+            if let tile = docked[i], !tile.early, !isOpen(tile.color) {queued[i].insert(tile,at:0);docked[i] = nil}
+        }
+        guard docked.allSatisfy({$0==nil}) else {return}
+        for i in docked.indices where queued.indices.contains(i) {
+            guard let j = queued[i].firstIndex(where:{$0.early || isOpen($0.color)}) else {continue}
+            docked[i] = queued[i].remove(at:j)
+            dockDesigns[i] = served%3;served += 1
+            // The opening shift is already in place when a level appears.
+            if time>0 {shiftAt = time}
+        }
+    }
+    /// Sand of this color can be collected now.
+    /// Its sand is all behind walls: the elephant sleeps until one opens.
+    func asleep(_ color:Int)->Bool {
+        illustrated && !isOpen(color) && colors.indices.contains{colors[$0]==color && mass[$0]>0}
+    }
+    /// How far into its wake-up an elephant of this color is, or nil when it is not waking.
+    func waking(_ color:Int)->Float? {
+        let opened = colors.indices.filter{colors[$0]==color && released[$0]>0}.map{released[$0]}.min()
+        guard let opened else {return nil}
+        let k = (time-opened)/Self.wakeTime
+        return k>=0 && k<1 ? k:nil
+    }
+    static let wakeTime:Float = 1.1
+    func isOpen(_ color:Int)->Bool {
+        colors.indices.contains{colors[$0]==color && mass[$0]>0 && (!illustrated || released[$0]>=0)}
+    }
+    var nextSlot:Int? {
+        delivered.firstIndex{$0.map(isOpen) ?? false} ?? delivered.firstIndex{$0 != nil}
+    }
     static func dock(_ i:Int)->V {V(Float(112+108*i),680)}
     func stagePosition(_ i:Int)->V {
         if stage.count == 5 { return V(Float(62+79*i),572) }
         return V(48+68.8*Float(i),572)
     }
-    private static func slots(for count:Int)->[Int] {
-        count==1 ? [1] : count==2 ? [0,2] : [0,1,2]
+    private static func docks(_ lanes:[[Tile]])->[[Tile]] {
+        switch lanes.count {
+        case 1:return [[],lanes[0],[]]
+        case 2:return [lanes[0],[],lanes[1]]
+        default:return lanes
+        }
     }
     var upcoming:[(slot:Int,color:Int,capacity:Int)] {
-        guard next<waves.count else { return [] }
-        return zip(Self.slots(for:waves[next].count),waves[next]).enumerated().map {
-            (slot:$0.element.0,color:$0.element.1,capacity:deliverySizes[serial+$0.offset])
-        }
+        queued.indices.compactMap { slot in queued[slot].first.map{(slot:slot,color:$0.color,capacity:$0.size)} }
     }
-    var upcomingCount:Int { max(0,deliverySizes.count-serial) }
-    private func deliver(){
-        guard next<waves.count, !deliveryReady else {return}
-        let wave = waves[next]
-        let slots = Self.slots(for:wave.count)
-        for (i,color) in zip(slots,wave) {
-            delivered[i] = color
-            sizes[i] = deliverySizes[serial]
-            designs[i] = serial%3
-            serial += 1
-        }
-        next += 1
-        deliveryReady = true
-    }
+    /// Elephants not yet sent, including the ones in the docks.
+    var waitingCount:Int {queued.reduce(0){$0+$1.count}+docked.compactMap{$0}.count}
     var cue: (Cue)->Void = { _ in }
     var cells = [UInt8](repeating:0,count:n*n)
     var region = [UInt8](repeating:0,count:n*n)
@@ -177,25 +210,19 @@ final class Level {
         self.number = number
         art = SandArt(rawValue:number)
         pattern = number>=9 ? Campaign(number,difficulty:difficulty) : nil
-        let layout = art?.layout ?? tuning.campaign[pattern == nil ? number-1 : 0]
-        func color(_ c:Character)->Int {switch c {case "B":return 0;case "P":return 1;case "G":return 2;default:return 3}}
-        colors = pattern?.colors ?? layout.rings[0].map(color)
         if let pattern {
-            deliverySizes = pattern.sizes
-            waves = pattern.waves
+            colors = pattern.colors
+            lanes = Self.docks(pattern.lanes)
         } else {
-            let base = art?.elephantSizes ?? [
-                [100,100],[100,100],[40,100,60],[60,40,40,60,60,40],[40,60,60,40,40,60]
-            ][number-1]
-            let cap = number<=2 ? 100:number==3 ? 50:number==4 ? 40:35
-            let deliveries = Campaign.splitDeliveries(layout.waves.map { $0.map(color) },sizes:base,maximum:cap)
-            waves = deliveries.waves
-            deliverySizes = deliveries.sizes
+            colors = art?.colors ?? tuning.campaign[number-1].rings[0].map{$0=="B" ? 0:1}
+            lanes = Self.docks(Campaign.deal(art?.groups ?? [Array(colors.indices)],colors:colors,
+                units:art?.capacity ?? Array(repeating:100,count:colors.count),
+                plan:.init(number,mode:0),seed:number))
         }
+        queued = lanes
         span = tau/Float(colors.count)
         mass = Array(repeating:0,count:colors.count); initial = mass
         rotation = quick && number==1 ? tau/4 : 0
-        deliver()
         if let pattern {
             for i in cells.indices {
                 let p = Self.point(i)
@@ -207,10 +234,11 @@ final class Level {
                 mass[s] += 1
             }
             initial = mass
-            released[0] = 0
+            for s in colors.indices where pattern.needs[s].isEmpty {openChamber(s)}
+            fillDocks()
             return
         }
-        if let art {buildArt(art);return}
+        if let art {buildArt(art);fillDocks();return}
         for i in cells.indices {
             let p = Self.point(i), r = p.x*p.x+p.y*p.y
             guard r >= 529, r <= 15876 else {continue}
@@ -226,7 +254,7 @@ final class Level {
             let s = Int(region[i])-1
             if mass[s]<initial[s] { cells[i] = UInt8(1+254*random()); mass[s] += 1 }
         }
-
+        fillDocks()
     }
     private func canFall(from i:Int, to j:Int)->Bool {
         cells[j]==0 && chamber[j]==chamber[i] && (gap[j]>0 || speed[i]>0)
@@ -285,11 +313,11 @@ final class Level {
             guard stage.indices.contains(slot), let old = stage[slot], old.age>=t.returnTime else {return false}
             b = old; stage[slot] = nil; b.origin = stagePosition(slot)
         } else {
-            guard let i = dock ?? nextSlot, delivered.indices.contains(i), let s = delivered[i] else {return false}
-            b = Bottle(s,sizes[i]);b.origin = Self.dock(i)
+            guard let i = dock ?? nextSlot, docked.indices.contains(i), let tile = docked[i] else {return false}
+            b = Bottle(tile.color,tile.size);b.origin = Self.dock(i)
             b.design = designs[i]
-            delivered[i] = nil
-            if nextSlot==nil {deliveryReady = false; deliver()}
+            docked[i] = nil
+            fillDocks()
         }
         b.launchWait = gateClear(before:belt.count) ? 0:Self.dt
         b.age = 0; b.angle = landing; b.rate = 0; b.credit = 0; b.suction = 0; b.aim = 0
@@ -343,26 +371,34 @@ final class Level {
         var total:Float = 0, weightedSide:Float = 0, weightedDepth:Float = 0
         var clearHub = false
         let n = Self.n
-        for i in cells.indices where cells[i] != 0 && (!illustrated || chamber[i]==1) {
-            guard colors[Int(region[i])-1]==b.side else {continue}
-            guard finishing || cells[i-1]==0 || cells[i+1]==0 || cells[i-n]==0 || cells[i+n]==0 else {continue}
-            let p = Self.point(i)
-            if p.x*p.x+p.y*p.y <= t.hubReach*t.hubReach {clearHub = true}
-            let radial = p.x*facing.x+p.y*facing.y
-            let side = p.y*facing.x-p.x*facing.y
-            let depth = beam.pivot-radial
-            // Sense from the neutral direction so a turn never reinforces itself.
-            let reach = beam.width(at:max(beam.join,radial))+depth*tangent
-            guard finishing || (radial >= -beam.radius && abs(side)<=beam.radius/cos(limit)+depth*tangent) else {continue}
-            candidates.append((i,V(radial,side)))
-            if finishing {
-                weightedSide += side; weightedDepth += depth; total += 1
-                if time-(cleanupStart[b.side] ?? time)>=0.5 {surface.append((i,radial))}
-            } else if adaptive && radial>0 {
-                let weight = (1-ease(abs(side)/reach))*ease(radial/beam.radius)/depth
-                weightedSide += side*weight
-                weightedDepth += depth*weight
-                total += weight
+        // Open sand can end up completely covered by another color. Reach through
+        // it then, so an elephant whose color is open can always collect.
+        var exposed = finishing
+        for pass in 0...1 where pass==0 || !exposed {
+            for i in cells.indices where cells[i] != 0 && (!illustrated || chamber[i]==1) {
+                guard colors[Int(region[i])-1]==b.side else {continue}
+                if pass==0 && !finishing {
+                    guard cells[i-1]==0 || cells[i+1]==0 || cells[i-n]==0 || cells[i+n]==0 else {continue}
+                    exposed = true
+                }
+                let p = Self.point(i)
+                if p.x*p.x+p.y*p.y <= t.hubReach*t.hubReach {clearHub = true}
+                let radial = p.x*facing.x+p.y*facing.y
+                let side = p.y*facing.x-p.x*facing.y
+                let depth = beam.pivot-radial
+                // Sense from the neutral direction so a turn never reinforces itself.
+                let reach = beam.width(at:max(beam.join,radial))+depth*tangent
+                guard finishing || (radial >= -beam.radius && abs(side)<=beam.radius/cos(limit)+depth*tangent) else {continue}
+                candidates.append((i,V(radial,side)))
+                if finishing {
+                    weightedSide += side; weightedDepth += depth; total += 1
+                    if time-(cleanupStart[b.side] ?? time)>=0.5 {surface.append((i,radial))}
+                } else if adaptive && radial>0 {
+                    let weight = (1-ease(abs(side)/reach))*ease(radial/beam.radius)/depth
+                    weightedSide += side*weight
+                    weightedDepth += depth*weight
+                    total += weight
+                }
             }
         }
         if adaptive {
@@ -406,7 +442,7 @@ final class Level {
         }
         return surface
     }
-    private var cleanupStart = [Float?](repeating:nil,count:4)
+    private var cleanupStart = [Float?](repeating:nil,count:Campaign.colorCount)
     private func cleanupRider(_ side:Int)->Bottle? {
         var total = 0, remaining = 0
         for s in colors.indices where colors[s]==side && (!illustrated || released[s]>=0) {
@@ -451,16 +487,14 @@ final class Level {
                 launchGrains(b,i)
                 if let art {updateWalls(art,after:s)}
                 if let pattern {
-                    if pattern.split && s==0 {
-                        if mass[0]*2<=initial[0]+1 {openChamber(1)}
-                        if mass[0]==0 {openChamber(2)}
-                    } else if pattern.split && s<=2 {
-                        if mass[1]+mass[2]==0 {openChamber(3)}
-                    } else if mass[s]==0 && s+1<colors.count {openChamber(s+1)}
+                    for next in colors.indices where released[next]<0 && pattern.isReady(next,mass:mass,initial:initial) {
+                        openChamber(next)
+                    }
                 }
                 if b.left==0 {break}
             }
         }
+        fillDocks()
     }
     func launchGrains(_ b:Bottle,_ first:Int){
         let u = unit(rotation), q = Self.point(first)*((18+t.sandSpan)/126)
