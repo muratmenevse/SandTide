@@ -46,28 +46,9 @@ final class StarBackground:UIView {
 }
 
 final class GameController:UIViewController, MTKViewDelegate {
-    // Only the track annulus carries the tray recess. Keep the HUD and docks fixed.
-    private static func boardImage()->UIImage {
-        guard let board = UIImage(named:"Board") else {return UIImage()}
-        let rect = CGRect(x:0,y:0,width:440,height:800)
-        return UIGraphicsImageRenderer(size:rect.size).image { image in
-            // Extract the controls and track from the old fixed-size backdrop.
-            let cutouts = UIBezierPath(ovalIn:CGRect(x:1,y:53,width:438,height:438))
-            cutouts.addClip()
-            board.draw(in:rect)
-            let c = image.cgContext
-            c.translateBy(x:220,y:272)
-            for r:CGFloat in [160,218] {
-                c.addEllipse(in:CGRect(x:-r,y:-r,width:2*r,height:2*r))
-            }
-            c.clip(using:.evenOdd)
-            c.scaleBy(x:-1,y:1)
-            board.draw(in:rect.offsetBy(dx:-220,dy:-272))
-        }
-    }
-    let background = UIImageView(image:GameController.boardImage())
-    private let stars = StarBackground()
-    let wheel = UIImageView(image:UIImage(named:"Wheel"))
+    let background = UIImageView()
+    private let shore = ShoreView()
+    let wheel = UIImageView()
     let board = Board()
     private let resultOverlay = ResultOverlay()
     private let pauseButton = GameMenuButton(symbol:"pause.fill",label:"Pause")
@@ -75,6 +56,7 @@ final class GameController:UIViewController, MTKViewDelegate {
     private var menu:GameMenu?
     private let wallet = CoinWallet.shared
     private let coinButton = UIButton(type:.custom)
+    private let heartsButton = UIButton(type:.custom)
     private var rewardInProgress = false
     private var bonusClaimed = false
     private let hearts = Hearts()
@@ -124,24 +106,31 @@ final class GameController:UIViewController, MTKViewDelegate {
     override var prefersStatusBarHidden:Bool {true}
     override func viewDidLoad(){
         super.viewDidLoad()
-        view.backgroundColor = UIColor(red:0.068,green:0.106,blue:0.243,alpha:1)
+        view.backgroundColor = Beach.sea
+        background.image = Beach.boardwalk(gap:t.beltGap)
         surface.delegate = self
         surface.isPaused = true;surface.isOpaque = false;surface.layer.isOpaque = false
         surface.clearColor = MTLClearColorMake(0,0,0,0)
         surface.backgroundColor = .clear
         wheel.layer.anchorPoint = CGPoint(x:0.5,y:272.0/800)
         board.isOpaque = false;board.backgroundColor = .clear
-        stars.contentMode = .redraw
-        for child in [stars,background,wheel,surface,board] as [UIView] {
+        for child in [shore,background,wheel,surface,board] as [UIView] {
             child.isUserInteractionEnabled = false;view.addSubview(child)
         }
         pauseButton.addAction(UIAction { [weak self] _ in self?.showMenu(.pause) },for:.touchUpInside)
         settingsButton.addAction(UIAction { [weak self] _ in self?.showMenu(.settings) },for:.touchUpInside)
+        for button in [pauseButton,settingsButton] {
+            button.backgroundColor = Beach.ink
+            button.layer.borderColor = Beach.foam.withAlphaComponent(0.6).cgColor
+        }
         view.addSubview(pauseButton)
         view.addSubview(settingsButton)
         coinButton.accessibilityLabel = "Coins and shop"
         coinButton.addAction(UIAction { [weak self] _ in self?.showCoinShop() },for:.touchUpInside)
         view.addSubview(coinButton)
+        heartsButton.accessibilityLabel = "Hearts"
+        heartsButton.addAction(UIAction { [weak self] _ in self?.showMenu(.hearts) },for:.touchUpInside)
+        view.addSubview(heartsButton)
         resultOverlay.isHidden = true
         resultOverlay.onTap = { [weak self] point in self?.handleResultTap(point) }
         view.addSubview(resultOverlay)
@@ -212,7 +201,7 @@ final class GameController:UIViewController, MTKViewDelegate {
     override func viewDidLayoutSubviews(){
         super.viewDidLayoutSubviews()
         let r = view.safeAreaLayoutGuide.layoutFrame
-        stars.frame = view.bounds.insetBy(dx:-8,dy:-8)
+        shore.frame = view.bounds.insetBy(dx:-8,dy:-8)
         let k = min(r.width/440,(r.height-8)/Board.logicalHeight)
         let top = r.minY+4
         let controlSize = max(44,50*k)
@@ -227,7 +216,9 @@ final class GameController:UIViewController, MTKViewDelegate {
         resultOverlay.boardFrame = board.frame
         background.frame = CGRect(x:board.frame.minX,y:top,width:440*k,height:800*k)
         wheel.bounds = CGRect(x:0,y:0,width:440*k,height:800*k)
-        coinButton.frame = CGRect(x:board.frame.minX+278*k,y:top+2,width:86*k,height:44)
+        // The two pills sit close together, so each button reaches away from the other.
+        coinButton.frame = CGRect(x:board.frame.minX+278*k,y:top-14,width:86*k,height:14+30.5*k)
+        heartsButton.frame = CGRect(x:board.frame.minX+278*k,y:top+30.5*k,width:86*k,height:32*k)
         wheel.layer.position = CGPoint(x:r.midX,y:board.frame.minY+272*k)
         surface.frame = CGRect(x:board.frame.minX+56*k,y:board.frame.minY+108*k,width:328*k,height:328*k)
     }
@@ -252,13 +243,7 @@ final class GameController:UIViewController, MTKViewDelegate {
         board.level = Level(t,quick:quick,number:number,difficulty:mode)
         attemptDifficulty = g.pattern?.difficulty ?? 0
         view.setNeedsLayout()
-        if g.illustrated {
-            wheel.image = UIGraphicsImageRenderer(size:CGSize(width:440,height:800)).image { context in
-                let c = context.cgContext
-                c.setFillColor(UIColor(red:0.065,green:0.12,blue:0.24,alpha:1).cgColor)
-                c.fillEllipse(in:CGRect(x:61,y:113,width:318,height:318))
-            }
-        } else {wheel.image = UIImage(named:g.colors.count==3 ? "Wheel3":"Wheel")}
+        wheel.image = Beach.pool(hub:!g.illustrated)
         UserDefaults.standard.set(number,forKey:"playLevel")
         demoNext = 1
         UserDefaults.standard.set(!quick,forKey:"original")
@@ -601,7 +586,6 @@ final class GameController:UIViewController, MTKViewDelegate {
             showMenu(.analytics)
             return
         }
-        if abs(p.y-44)<16 && abs(p.x-321)<44 {showMenu(.hearts);return}
         if abs(p.y-Board.powerCenter(0).y)<32 {
             for power in Power.allCases where abs(p.x-Board.powerCenter(power.rawValue).x)<46 {tapPower(power)}
             return
@@ -649,10 +633,14 @@ final class GameController:UIViewController, MTKViewDelegate {
     private func updateHud(){
         let count = hearts.count
         board.hearts = count
+        heartsButton.accessibilityValue = "\(count) of \(Hearts.max)"
         board.heartTimer = hearts.nextIn.map{Self.clock($0)}
         board.coinBalance = wallet.balance-(g.won != nil ? resultOverlay.unlanded(g):0)
         if let picked = selectedPower, picked != .giant, g.time-selectedAt>3 {selectedPower = nil}
         if g.ended {selectedPower = nil}
+        shore.update(target:Beach.tideLine(g),time:g.time,top:board.frame.minY-shore.frame.minY,
+                     scale:board.frame.width/440,snap:g.time<0.05)
+        board.wet = shore.wet
         let used = [g.extraTray,g.extraSpace,g.giantUsed]
         board.powers = Power.allCases.map { power in
             Board.PowerSlot(unlocked:power.unlocked(at:g.number),used:used[power.rawValue],

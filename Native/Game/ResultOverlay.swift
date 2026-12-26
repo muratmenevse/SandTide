@@ -12,9 +12,9 @@ final class ResultOverlay: UIView {
     var rewardedWinAvailable = false
     var onTap: ((SIMD2<Float>) -> Void)?
 
-    private let ink = UIColor(red:0.09,green:0.16,blue:0.32,alpha:1)
+    private let ink = Beach.ink
+    private let amber = UIColor(red:0.72,green:0.40,blue:0.02,alpha:1)
     private let gold = UIColor(red:1,green:0.78,blue:0.27,alpha:1)
-    private let mint = UIColor.systemMint
 
     override init(frame:CGRect) {
         super.init(frame:frame)
@@ -40,8 +40,8 @@ final class ResultOverlay: UIView {
         var coin:SIMD2<Float> {SIMD2(220,top+98)}
         var amount:Float {top+152}
         var bonusButton:Float {top+206}
-        var rescueButton:Float {top+142}
-        var rescueVideo:Float {top+183}
+        var rescueButton:Float {top+147}
+        var rescueVideo:Float {top+188}
         var next:Float {top+height-40}
     }
     private func layout(_ g:Level)->Layout? {
@@ -52,7 +52,7 @@ final class ResultOverlay: UIView {
         let coins = win && winCoins > 0
         let bonus = coins && bonusAt == nil && rewardedWinAvailable
         let rescue = !win && g.canRescue
-        let height:Float = win ? (coins ? (bonus ? 316:246):150) : (rescue ? 276:170)
+        let height:Float = win ? (coins ? (bonus ? 316:246):150) : (rescue ? 284:170)
         return Layout(top:y-height/2,height:height,rescue:rescue,bonus:bonus,coins:coins)
     }
 
@@ -100,7 +100,7 @@ final class ResultOverlay: UIView {
         guard let g = level, let ended = g.won ?? g.lost, let l = layout(g),
               boardFrame.width > 0, let context = UIGraphicsGetCurrentContext() else {return}
         let f = CGFloat(clamp((g.time-ended-0.22)/g.t.cardTime))
-        UIColor.black.withAlphaComponent(0.64*f).setFill()
+        UIColor(red:0.02,green:0.12,blue:0.16,alpha:0.62*f).setFill()
         context.fill(bounds)
         let scale = boardFrame.width/440
         context.saveGState()
@@ -109,23 +109,24 @@ final class ResultOverlay: UIView {
         defer {context.restoreGState()}
         let win = g.won != nil
         let top = CGFloat(l.top)
-        rounded(context,CGRect(x:58,y:top,width:324,height:CGFloat(l.height)),28,ink)
+        rounded(context,CGRect(x:58,y:top,width:324,height:CGFloat(l.height)),28,Beach.cream)
+        drawWater(context,CGRect(x:58,y:top,width:324,height:CGFloat(l.height)),g.time)
         if l.coins {drawPrize(context,g,l)}
         if win {
             line(g.number==Campaign.count ? "Journey complete!" : Level.title(g.number)+" clear!",
-                 x:220,y:CGFloat(l.title),size:g.art == .watermelon ? 24:26,color:.white)
-            if !l.coins {line("Well played!",x:220,y:CGFloat(l.title)+38,size:16,color:mint)}
+                 x:220,y:CGFloat(l.title),size:g.art == .watermelon ? 24:26,color:ink)
+            if !l.coins {line("Well played!",x:220,y:CGFloat(l.title)+34,size:16,color:Beach.sea)}
         } else {
-            line("\(g.stage.count) / \(g.stage.count)",x:220,y:top+34,size:24,color:.systemOrange)
-            line("Return area full",x:220,y:CGFloat(l.title),size:26,color:.white)
+            line("Return area full  ·  \(g.stage.count) / \(g.stage.count)",x:220,y:top+36,size:16,color:amber)
+            line("The tide came in!",x:220,y:CGFloat(l.title),size:27,color:ink)
         }
         if l.rescue {
-            line("+1 return space for this run",x:220,y:top+104,size:15,color:.white)
+            line("+1 return space for this run",x:220,y:top+103,size:15,color:ink)
             rounded(context,CGRect(x:91,y:CGFloat(l.rescueButton)-24,width:258,height:48),15,gold)
             coinLine(canAffordRescue ? "Continue  ·  🪙 \(rescueCost)" : "Get 🪙 \(rescueCost) to continue",
                      x:220,y:CGFloat(l.rescueButton),size:16,color:ink)
             if rewardedRescueAvailable {
-                line("Free video rescue",x:220,y:CGFloat(l.rescueVideo),size:15,color:mint)
+                line("Free video rescue",x:220,y:CGFloat(l.rescueVideo),size:15,color:Beach.sea)
             }
         }
         if l.bonus {
@@ -142,11 +143,28 @@ final class ResultOverlay: UIView {
             line("×2",x:0,y:0,size:15,color:.white)
             context.restoreGState()
         }
-        rounded(context,CGRect(x:102,y:CGFloat(l.next)-24,width:236,height:48),18,mint)
+        rounded(context,CGRect(x:102,y:CGFloat(l.next)-24,width:236,height:48),18,ink)
         let retry = hearts < Hearts.max && g.number > Hearts.freeThrough ? "Try again  ·  ♥ \(hearts)" : "Try again"
         line(win ? (g.number==Campaign.count ? "Replay finale":"Next level"):retry,
-             x:220,y:CGFloat(l.next),size:20,color:.black)
+             x:220,y:CGFloat(l.next),size:20,color:.white)
         drawFlights(context,g,l)
+    }
+
+    /// Shallow water along the bottom of the card.
+    private func drawWater(_ context:CGContext,_ card:CGRect,_ time:Float) {
+        context.saveGState()
+        UIBezierPath(roundedRect:card,cornerRadius:28).addClip()
+        let drift = UIAccessibility.isReduceMotionEnabled ? 0:CGFloat(time)*0.9
+        for (lift,color) in [(CGFloat(56),Beach.foam.withAlphaComponent(0.55)),(48,Beach.foam)] {
+            let water = UIBezierPath()
+            water.move(to:CGPoint(x:card.minX,y:card.maxY))
+            for x in stride(from:card.minX,through:card.maxX+4,by:4) {
+                water.addLine(to:CGPoint(x:x,y:card.maxY-lift+5*sin(x/22+drift+lift)))
+            }
+            water.addLine(to:CGPoint(x:card.maxX+4,y:card.maxY));water.close()
+            color.setFill();water.fill()
+        }
+        context.restoreGState()
     }
 
     /// A big shining coin that pops in, then pays out to the balance at the top.
@@ -162,7 +180,7 @@ final class ResultOverlay: UIView {
         context.translateBy(x:c.x,y:c.y)
         // Slow rays behind the coin.
         let turn = still ? 0:CGFloat(g.time)*0.6
-        UIColor(red:1,green:0.86,blue:0.36,alpha:0.3*CGFloat(pop)).setFill()
+        UIColor(red:1,green:0.76,blue:0.22,alpha:0.5*CGFloat(pop)).setFill()
         for k in 0..<12 {
             let a = turn+CGFloat(k)*(.pi/6)
             let ray = UIBezierPath()
@@ -198,7 +216,7 @@ final class ResultOverlay: UIView {
         }
         context.restoreGState()
         let total = winCoins+(bonusAt == nil ? 0:bonusCoins)
-        coinLine("+\(total)",x:220,y:CGFloat(l.amount),size:30,color:gold)
+        coinLine("+\(total)",x:220,y:CGFloat(l.amount),size:30,color:amber)
         if bonusAt != nil {
             context.saveGState()
             context.translateBy(x:290,y:CGFloat(l.amount)-6);context.rotate(by:0.2)

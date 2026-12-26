@@ -32,9 +32,11 @@ final class Board: UIView {
     var rewardedWinAvailable = false
     var canAffordRescue:Bool {coinBalance >= rescueCost}
     private let gold = UIColor(red:1,green:0.78,blue:0.27,alpha:1)
-    private let dockInk = UIColor(red:0.065,green:0.12,blue:0.23,alpha:1)
-    private let dockEdge = UIColor(red:0.27,green:0.42,blue:0.60,alpha:1)
-    private let steel = UIColor(red:0.57,green:0.71,blue:0.86,alpha:1)
+    private let dockInk = Beach.ink
+    /// How far the tide has reached over the return area, 0 to 1.
+    var wet:Float = 0
+    private let dockEdge = Beach.foam
+    private let steel = Beach.pale
     static let previewY:Float = 775
     private var walls:UIImage?
     private func dividerPath(_ g:Level)->UIBezierPath {
@@ -76,20 +78,20 @@ final class Board: UIView {
             walls = path.isEmpty ? nil : UIGraphicsImageRenderer(size:CGSize(width:264,height:264)).image { image in
                 let context = image.cgContext
                 context.translateBy(x:132,y:132)
-                UIColor(red:0.13,green:0.18,blue:0.25,alpha:1).setStroke()
+                Beach.ink.setStroke()
                 path.lineWidth = 7
                 path.stroke()
-                UIColor(red:0.51,green:0.58,blue:0.68,alpha:1).setStroke()
+                UIColor(red:0.72,green:0.58,blue:0.40,alpha:1).setStroke()
                 path.lineWidth = 5.2
                 path.stroke()
 
                 context.addPath(path.cgPath.copy(strokingWithWidth:3.3,lineCap:.round,lineJoin:.round,miterLimit:2))
                 context.clip()
                 let silver = [
-                    UIColor(white:0.96,alpha:1).cgColor,
-                    UIColor(red:0.65,green:0.73,blue:0.82,alpha:1).cgColor,
+                    Beach.cream.cgColor,
+                    UIColor(red:0.93,green:0.82,blue:0.64,alpha:1).cgColor,
                     UIColor.white.cgColor,
-                    UIColor(red:0.76,green:0.81,blue:0.87,alpha:1).cgColor
+                    Beach.shell.cgColor
                 ]
                 if let sheen = CGGradient(colorsSpace:CGColorSpaceCreateDeviceRGB(),
                                           colors:silver as CFArray,locations:[0,0.39,0.61,1]) {
@@ -102,7 +104,7 @@ final class Board: UIView {
     }
     var quick = true
     private let art = ["B","P"].map { prefix in (0...10).map { UIImage(named:prefix+String($0))! } }
-    private let tray = UIImage(named:"Tray")!
+    private let tray = Beach.surfboard
     private var ctx:CGContext {UIGraphicsGetCurrentContext()!}
     private func box(_ p:V,_ w:Float,_ h:Float)->CGRect {
         CGRect(x:CGFloat(p.x-w/2),y:CGFloat(p.y-h/2),width:CGFloat(w),height:CGFloat(h))
@@ -114,6 +116,11 @@ final class Board: UIView {
         let attrs:[NSAttributedString.Key:Any] = [.font:UIFont.monospacedDigitSystemFont(ofSize:CGFloat(size),weight:.heavy),.foregroundColor:color]
         let str = s as NSString, bounds = str.size(withAttributes:attrs)
         str.draw(at:CGPoint(x:p.point.x-bounds.width/2,y:p.point.y-bounds.height/2),withAttributes:attrs)
+    }
+    /// White text with an ink edge, readable over both sand and water.
+    private func outlined(_ s:String,_ p:V,_ size:Float,_ color:UIColor = .white){
+        for k in 0..<8 {text(s,p+unit(Float(k)*tau/8)*size*0.12,size,Beach.ink)}
+        text(s,p,size,color)
     }
     private func local(_ p:V,_ angle:Float,_ scale:Float = 1,_ draw:()->Void){
         ctx.saveGState();ctx.translateBy(x:CGFloat(p.x),y:CGFloat(p.y));ctx.rotate(by:CGFloat(angle))
@@ -215,9 +222,11 @@ final class Board: UIView {
             let position = g.stagePosition(i)
             let reserved = i>=Level.spaces
             let outline = UIBezierPath(roundedRect:box(position,slotWidth,82),cornerRadius:16)
-            UIColor(red:0.13,green:0.21,blue:0.36,alpha:1).setFill()
+            Beach.jetty.setFill()
             outline.fill()
-            (reserved ? gold:dockEdge).setStroke()
+            Beach.panel.withAlphaComponent(CGFloat(wet)).setFill()
+            outline.fill()
+            (reserved ? gold:Beach.shell.withAlphaComponent(0.6)).setStroke()
             outline.lineWidth = 1.6
             if g.stage[i]==nil {outline.setLineDash([3,4],count:2,phase:0)}
             outline.stroke()
@@ -226,9 +235,9 @@ final class Board: UIView {
     private func drawDeliveryRows(_ g:Level){
         let incoming = g.upcoming
         text(incoming.isEmpty ? "LAST ELEPHANTS":"UP NEXT  ·  \(g.waitingCount) LEFT",V(220,743),12,
-             UIColor(red:0.62,green:0.75,blue:0.90,alpha:1))
+             Beach.earth)
         if incoming.isEmpty {
-            text("—",V(220,Self.previewY),16,dockEdge)
+            text("—",V(220,Self.previewY),16,Beach.earth)
             return
         }
         // The next ones pop in once the moving shift has left their spots.
@@ -236,13 +245,13 @@ final class Board: UIView {
         for item in incoming {
             let p = V(Level.dock(item.slot).x,Self.previewY+6)
             ctx.saveGState()
-            ctx.setAlpha(0.64*CGFloat(refill))
+            ctx.setAlpha(0.82*CGFloat(refill))
             let waits = !g.isOpen(item.color)
             bottle(item.color,item.capacity,p,0.72*(0.6+0.4*refill))
             ctx.restoreGState()
             if refill>=1 {drawWake(g,color:item.color,at:p,size:0.72)}
         }
-        text("↑",V(390,Self.previewY+4),18,dockEdge)
+        text("↑",V(390,Self.previewY+4),18,Beach.earth)
     }
 
     /// Carries an elephant from Up Next into its dock with a hop and a squash.
@@ -305,7 +314,7 @@ final class Board: UIView {
             let f = (g.time*0.55+Float(k)/3).truncatingRemainder(dividingBy:1)
             let q = p+V(20+10*f+4*sin(f*6+Float(k)),-30-26*f)*size
             ctx.saveGState();ctx.setAlpha(CGFloat(sin(.pi*f)))
-            text("z",q,(10+5*f)*size,.white)
+            outlined("z",q,(10+5*f)*size)
             ctx.restoreGState()
         }
     }
@@ -328,7 +337,7 @@ final class Board: UIView {
         let fade = clamp(age/0.25)*(1-clamp((age-4)/0.6))
         guard fade>0 else {return}
         ctx.saveGState();ctx.setAlpha(CGFloat(fade))
-        text(hint,V(220,506),15)
+        outlined(hint,V(220,506),15)
         ctx.restoreGState()
     }
     private func drawHearts(_ p:V){
@@ -350,7 +359,7 @@ final class Board: UIView {
             let selected = slot.selected
             let pulse:Float = selected ? 1+0.05*sin(g.time*9):1
             local(p,0,pulse){
-                pill(.zero,88,58,selected ? gold.withAlphaComponent(0.25):UIColor(red:0.13,green:0.21,blue:0.36,alpha:1),16)
+                pill(.zero,88,58,Beach.panel,16)
                 let outline = UIBezierPath(roundedRect:box(.zero,88,58),cornerRadius:16)
                 outline.lineWidth = selected ? 2.4:1.4
                 (selected ? gold:slot.unlocked && !slot.used ? dockEdge:dockEdge.withAlphaComponent(0.4)).setStroke()
@@ -404,7 +413,7 @@ final class Board: UIView {
         guard pop>0.01 else {return}
         local(V(220,680),0,0.7+0.3*pop){
             ctx.saveGState();ctx.setAlpha(CGFloat(pop))
-            pill(.zero,292,38,changing ? gold:dockEdge,19)
+            pill(.zero,292,38,changing ? gold:dockInk,19)
             text(changing ? "All sent!  Next up  ↑":"Clear sand to unlock more",.zero,16,changing ? dockInk:.white)
             ctx.restoreGState()
         }
@@ -416,7 +425,6 @@ final class Board: UIView {
         drawBeams(g)
         drawWalls(g)
         let end = Level.bridge-t.beltGap/2
-        let steel = UIColor(red:0.57,green:0.71,blue:0.86,alpha:1)
         for i in 0..<80 {
             let a = g.orbit+Float(i)*tau/80
             let delta = wrapped(a-end)
@@ -424,9 +432,9 @@ final class Board: UIView {
             local(hub+unit(a)*t.beltRadius,a){
                 if i%4==0 {
                     for sign:Float in [-1,1] {
-                        local(V(2.6*sign,0),-sign*0.65){pill(.zero,7.8,2.3,steel)}
+                        local(V(2.6*sign,0),-sign*0.65){pill(.zero,7.8,2.6,Beach.shell)}
                     }
-                } else {pill(.zero,15,1.8,steel.withAlphaComponent(0.29))}
+                } else {pill(V(-3,0),37,1.5,Beach.plankDark.withAlphaComponent(0.75))}
             }
         }
         func slot(_ i:Int)->Float {end+t.beltGap*(Float(i)+0.5)/Float(g.plates)}
@@ -435,7 +443,7 @@ final class Board: UIView {
             local(hub+unit(a)*184.5,a) {
                 pill(.zero,44,9,UIColor.black.withAlphaComponent(0.23))
                 if i<g.available {
-                    pill(.zero,44,9,steel);pill(V(0,-3),38,1.4,.white)
+                    pill(.zero,44,10,Beach.cream,5);pill(.zero,34,2.6,Beach.coral,1.3)
                 }
             }
         }
@@ -449,14 +457,14 @@ final class Board: UIView {
         if g.illustrated {
             let tier = Campaign.tier(g.number), marked = tier == .hard || tier == .finale
             text(Level.title(g.number),V(216,marked ? 24:31),16,.white)
-            if marked {text(tier == .hard ? "HARD":"FINALE",V(216,43),11,tier == .hard ? .systemOrange:gold)}
+            if marked {text(tier == .hard ? "HARD":"FINALE",V(216,43),11,gold)}
         } else {for i in 1...t.campaign.count {
             let active = i==g.number
             pill(V(220+Float(i-3)*17,32),active ? 13:9,active ? 13:9,
                  active ? .systemYellow : i<g.number ? .systemMint : steel.withAlphaComponent(0.42),7)
         }}
         // Free trays, beside the trays themselves.
-        let trayLabel = hub+unit(Level.bridge+t.beltGap*0.5)*224
+        let trayLabel = hub+unit(Level.bridge-0.13)*238
         pill(trayLabel,58,36,dockInk.withAlphaComponent(0.9),12)
         text(String(g.available)+"/"+String(g.plates),trayLabel+V(0,-5),15,g.available>0 ? .systemMint:.systemOrange)
         text("TRAYS",trayLabel+V(0,10),8,steel)
@@ -470,11 +478,12 @@ final class Board: UIView {
             let dock = Level.dock(i)
             guard let s = item else {
                 let outline = UIBezierPath(roundedRect:box(dock,82,72),cornerRadius:17)
+                Beach.plankDark.withAlphaComponent(0.45).setFill();outline.fill()
                 outline.setLineDash([3,4],count:2,phase:0)
-                dockEdge.setStroke();outline.stroke()
+                Beach.shell.withAlphaComponent(0.6).setStroke();outline.stroke()
                 continue
             }
-            pill(dock,82,72,UIColor(red:0.13,green:0.21,blue:0.36,alpha:1),17)
+            pill(dock,82,72,Beach.plankDark,17)
             drawArrival(g,slot:i,color:s,dock:dock)
             if g.arrival(i)>=1 {
                 if g.asleep(s) {drawSnore(g,at:dock)}
