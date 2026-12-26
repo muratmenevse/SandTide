@@ -403,20 +403,13 @@ final class Board: UIView {
             ctx.restoreGState()
         }
     }
-    /// Says why the row is empty: the shift is done, or nothing is unlocked yet.
+    /// Says why the row is empty when nothing can move up yet. A shift moving up
+    /// needs no words: the elephants hopping into place show it.
     private func drawShiftNotice(_ g:Level){
-        let since = g.time-g.shiftAt
-        let changing = since<Level.shiftPause+0.12
-        let waiting = !g.ended && g.waitingCount>0 && g.delivered.allSatisfy{$0==nil}
-        guard changing || waiting else {return}
-        let pop = changing ? ease(since/0.14)*(1-ease((since-Level.shiftPause)/0.12)) : 1
-        guard pop>0.01 else {return}
-        local(V(220,680),0,0.7+0.3*pop){
-            ctx.saveGState();ctx.setAlpha(CGFloat(pop))
-            pill(.zero,292,38,changing ? gold:dockInk,19)
-            text(changing ? "All sent!  Next up  ↑":"Clear sand to unlock more",.zero,16,changing ? dockInk:.white)
-            ctx.restoreGState()
-        }
+        let changing = g.time-g.shiftAt<Level.shiftPause+0.12
+        guard !changing, !g.ended, g.waitingCount>0, g.delivered.allSatisfy({$0==nil}) else {return}
+        pill(V(220,680),292,38,dockInk,19)
+        text("Clear sand to unlock more",V(220,680),16)
     }
 
     override func draw(_ rect:CGRect) {
