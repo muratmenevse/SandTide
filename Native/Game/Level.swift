@@ -119,11 +119,17 @@ final class Level {
     var ended:Bool { won != nil || lost != nil }
     private var blockedRider:Bottle?
     private var rescueGraceUntil:Float = -1
-    /// Trays on the belt, and places in the return area.
-    static let plates = 3, spaces = 3
-    var canRescue:Bool { lost != nil && stage.count == Self.spaces && blockedRider != nil && stage.allSatisfy { $0 != nil } }
+    /// Trays on the belt, and places in the return area, before any power.
+    static let plates = 4, spaces = 4
+    /// Powers bought for this run only. Each one can be used once per run.
+    private(set) var plates = Level.plates
+    private(set) var rescued = false, extraTray = false, extraSpace = false, giantUsed = false
+    /// Where a giant elephant cleared sand, for the board's burst.
+    private(set) var giantAt:(time:Float,color:Int,at:V)?
+    var canRescue:Bool { lost != nil && !rescued && blockedRider != nil && stage.allSatisfy { $0 != nil } }
     @discardableResult func rescue()->Bool {
         guard canRescue,let rider = blockedRider,let index = belt.firstIndex(where: { $0 === rider }) else { return false }
+        rescued = true
         stage.append(rider)
         rider.age = 0
         returns.append((time,rider.angle))
@@ -137,7 +143,68 @@ final class Level {
     var won: Float?
     var belt = [Bottle](), stage = [Bottle?](repeating:nil,count:Level.spaces)
     var flights = [Flight](), returns = [(at:Float,angle:Float)]()
-    var available: Int { Self.plates-belt.count-returns.count }
+    var available: Int { plates-belt.count-returns.count }
+    var canAddTray:Bool {!ended && !extraTray}
+    var canAddSpace:Bool {!ended && !extraSpace}
+    @discardableResult func addTray()->Bool {
+        guard canAddTray else {return false}
+        extraTray = true; plates += 1; return true
+    }
+    @discardableResult func addSpace()->Bool {
+        guard canAddSpace else {return false}
+        extraSpace = true; stage.append(nil); return true
+    }
+    /// Elephants a giant can take: awake ones in the docks or parked in the return area.
+    func giantTarget(dock i:Int)->Bool {
+        !ended && !giantUsed && docked.indices.contains(i) && arrival(i)>=1 && docked[i].map{isOpen($0.color)} == true
+    }
+    func giantTarget(slot i:Int)->Bool {
+        !ended && !giantUsed && stage.indices.contains(i) && stage[i].map{$0.age>=t.returnTime && isOpen($0.side)} == true
+    }
+    /// A giant elephant swallows this elephant's whole share of open sand at once.
+    @discardableResult func giant(dock:Int? = nil, slot:Int? = nil)->Bool {
+        let b:Bottle
+        if let dock, giantTarget(dock:dock), let tile = docked[dock] {
+            b = Bottle(tile.color,tile.size); b.origin = Self.dock(dock)
+        } else if let slot, giantTarget(slot:slot), let old = stage[slot] {
+            b = old; b.origin = stagePosition(slot)
+        } else {return false}
+        let capacities = pattern?.units ?? art?.capacity
+        var cleared = V(0,0), count:Float = 0
+        // Outer grains first, so the board opens the way a long ride would.
+        let order = cells.indices.filter{
+            cells[$0]>0 && region[$0]>0 && colors[Int(region[$0])-1]==b.side && released[Int(region[$0])-1]>=0
+        }.map{(i:$0,r:hypot(Self.point($0).x,Self.point($0).y))}.sorted{$0.r>$1.r}.map{$0.i}
+        for i in order where b.left>0 {
+            let s = Int(region[i])-1
+            let capacity = capacities?[s] ?? 100
+            gap[i] = !illustrated ? 1 : t.artSettleCells
+            cells[i] = 0; speed[i] = 0
+            mass[s] -= 1
+            cleared += Self.point(i); count += 1
+            if (mass[s]*capacity)%initial[s] < capacity {
+                b.left -= 1
+                if let art {updateWalls(art,after:s)}
+                if let pattern {
+                    for next in colors.indices where released[next]<0 && pattern.isReady(next,mass:mass,initial:initial) {
+                        openChamber(next)
+                    }
+                }
+            }
+        }
+        guard count>0 else {return false}
+        giantUsed = true
+        giantAt = (time,b.side,cleared/count)
+        if let dock {docked[dock] = nil}
+        if let slot {
+            if b.left>0 {b.age = t.returnTime} else {stage[slot] = nil}
+        }
+        // An elephant whose sand is not all open yet keeps its place with less to collect.
+        if let dock, b.left>0 {docked[dock] = Tile(color:b.side,size:b.left)}
+        fillDocks()
+        cue(.pop)
+        return true
+    }
     var delivered:[Int?] {docked.map{$0?.color}}
     var sizes:[Int] {docked.map{$0?.size ?? 0}}
     var designs:[Int] {dockDesigns}
@@ -177,9 +244,10 @@ final class Level {
     var nextSlot:Int? {
         delivered.firstIndex{$0.map(isOpen) ?? false} ?? delivered.firstIndex{$0 != nil}
     }
+    static func stageSpacing(_ count:Int)->Float {min(100,404/Float(max(count,1)))}
     static func dock(_ i:Int)->V {V(Float(112+108*i),680)}
     func stagePosition(_ i:Int)->V {
-        V(220+(Float(i)-Float(stage.count-1)/2)*(stage.count<4 ? 100:92),572)
+        V(220+(Float(i)-Float(stage.count-1)/2)*Self.stageSpacing(stage.count),572)
     }
     private static func docks(_ lanes:[[Tile]])->[[Tile]] {
         switch lanes.count {

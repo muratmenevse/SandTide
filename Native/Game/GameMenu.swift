@@ -23,7 +23,7 @@ final class GameMenuButton:UIButton {
 }
 
 final class GameMenu:UIView {
-    enum Page {case pause,settings,analytics}
+    enum Page {case pause,settings,analytics,hearts}
 
     let heading = UILabel()
     private let card = UIView()
@@ -69,7 +69,7 @@ final class GameMenu:UIView {
             stack.trailingAnchor.constraint(equalTo:scroll.contentLayoutGuide.trailingAnchor),
             stack.widthAnchor.constraint(equalTo:scroll.frameLayoutGuide.widthAnchor)
         ])
-        heading.text = page == .pause ? "Paused":page == .settings ? "Settings":"Help improve the game"
+        heading.text = page == .pause ? "Paused":page == .settings ? "Settings":page == .hearts ? "Hearts":"Help improve the game"
         heading.textColor = .white
         heading.font = .systemFont(ofSize:page == .analytics ? 25:30,weight:.heavy)
         heading.numberOfLines = 2

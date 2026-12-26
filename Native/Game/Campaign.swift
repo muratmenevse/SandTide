@@ -71,8 +71,6 @@ struct Campaign {
                 case .hard,.finale: if chapter>0 {capacity -= 1}
                 }
             }
-            // Easy boards send fewer, bigger elephants.
-            if n<=2*Campaign.chapterLength || Campaign.tier(n) == .relief {capacity = capacity*14/10}
             // A loss gives a retry with fewer elephants. Clean wins add more.
             if mode<0 {capacity += 3}
             if mode>0 {capacity -= 1}

@@ -77,6 +77,16 @@ final class GameController:UIViewController, MTKViewDelegate {
     private let coinButton = UIButton(type:.custom)
     private var rewardInProgress = false
     private var bonusClaimed = false
+    private let hearts = Hearts()
+    /// This run has taken a heart. Winning gives it back.
+    private var heartTaken = false
+    private var bonusAt:Float?
+    private var bonusCoins = 0
+    private var coinsLanded = 0
+    /// A power tapped once, waiting for a second tap to buy it, or the armed giant.
+    private var selectedPower:Power?
+    private var selectedAt:Float = 0
+    private var powerInProgress = false
     private var showHomeOnReturn = false
     private let progress = UserDefaults.standard
     private var cleared:Int {min(Campaign.count,max(0,progress.integer(forKey:"roadWins")))}
@@ -227,6 +237,11 @@ final class GameController:UIViewController, MTKViewDelegate {
         }
         staged = false
         bonusClaimed = false
+        heartTaken = false
+        bonusAt = nil
+        bonusCoins = 0
+        coinsLanded = 0
+        selectedPower = nil
         resultOverlay.isHidden = true
         resultOverlay.level = nil
         board.winCoins = 0
@@ -250,6 +265,10 @@ final class GameController:UIViewController, MTKViewDelegate {
         g.cue = { [weak self] event in
             guard let self else {return}
             switch event {case .pop,.win:self.popAt = self.g.time;default: break}
+            if case .win = event, self.heartTaken {
+                self.hearts.give()
+                self.heartTaken = false
+            }
             if !self.demo && self.g.number==self.cleared+1 {
                 switch event {
                 case .stage:self.staged = true
@@ -289,6 +308,7 @@ final class GameController:UIViewController, MTKViewDelegate {
                 wallet.canRewardWinBonus(level:g.number) && RewardedAds.shared.isReady(.winBonus) && !rewardInProgress
         }
         feedback.flow(g.flights.count)
+        updateHud()
         let dt = g.time-popAt
         let shake:CGFloat = UIAccessibility.isReduceMotionEnabled ? 0 : CGFloat(t.shake*(1-clamp(dt/t.shakeTime))*sin(135*dt))
         view.bounds.origin.x = shake
@@ -302,6 +322,12 @@ final class GameController:UIViewController, MTKViewDelegate {
             resultOverlay.canAffordRescue = board.canAffordRescue
             resultOverlay.rewardedRescueAvailable = board.rewardedRescueAvailable
             resultOverlay.rewardedWinAvailable = board.rewardedWinAvailable
+            resultOverlay.bonusAt = bonusAt
+            resultOverlay.bonusCoins = bonusCoins
+            resultOverlay.balance = wallet.balance
+            resultOverlay.hearts = hearts.count
+            let landed = resultOverlay.landedCount(g)
+            if landed>coinsLanded {feedback.coin();coinsLanded = landed}
             resultOverlay.isHidden = false
             resultOverlay.setNeedsDisplay()
         } else {
@@ -334,12 +360,30 @@ final class GameController:UIViewController, MTKViewDelegate {
         switch page {
         case .pause:
             panel.addAction("Resume",icon:"play.fill",primary:true){[weak self] in self?.resumeGame()}
-            panel.addAction("Home",icon:"map.fill"){[weak self] in self?.openJourney()}
+            let costs = heartTaken && !g.ended ? "  ·  −1 ♥" : ""
+            panel.addAction("Home"+costs,icon:"map.fill"){[weak self] in self?.openJourney()}
             panel.addAction("Coin shop",icon:"coin"){[weak self] in self?.showCoinShop()}
-            panel.addAction("Restart level",icon:"arrow.counterclockwise"){[weak self] in
+            panel.addAction("Restart level"+costs,icon:"arrow.counterclockwise"){[weak self] in
                 guard let self else {return}
                 self.reset(self.board.quick,number:self.g.number)
                 self.resumeGame()
+            }
+        case .hearts:
+            let count = hearts.count
+            if let next = hearts.nextIn {
+                panel.addText("\(count) of \(Hearts.max) hearts. The next one comes back in \(Self.clock(next)).\nStarting a level uses a heart. Winning gives it back.")
+                panel.addAction("Refill hearts  ·  \(Hearts.refillCost)",icon:"coin",primary:true){[weak self] in self?.refillHearts()}
+                if RewardedAds.shared.isReady(.hearts) {
+                    panel.addAction("Watch video  ·  +1 heart",icon:"play.rectangle.fill"){[weak self] in
+                        self?.removeMenu()
+                        self?.offerVideo(.hearts)
+                    }
+                }
+                panel.addAction("Home",icon:"map.fill"){[weak self] in self?.openJourney()}
+                panel.addAction("Close",icon:"xmark"){[weak self] in self?.resumeGame()}
+            } else {
+                panel.addText("Your hearts are full. Starting a level uses one, and winning gives it back.")
+                panel.addAction("Resume",icon:"play.fill",primary:true){[weak self] in self?.resumeGame()}
             }
         case .analytics:
             panel.addText("Share optional gameplay and purchase metrics to help us improve Sand Tide. You can change your choice in Settings.")
@@ -467,7 +511,11 @@ final class GameController:UIViewController, MTKViewDelegate {
                 case .rescue:
                     if level.rescue() {self.recordRescue("rewarded_ad")}
                 case .winBonus:
-                    self.bonusClaimed = self.wallet.rewardWinBonus(level:level.number)>0
+                    let bonus = self.wallet.rewardWinBonus(level:level.number)
+                    self.bonusClaimed = bonus>0
+                    if bonus>0 {self.bonusCoins = bonus;self.bonusAt = level.time}
+                case .hearts:
+                    self.hearts.give()
                 case .shopCoins:
                     break
                 }
@@ -553,31 +601,133 @@ final class GameController:UIViewController, MTKViewDelegate {
             showMenu(.analytics)
             return
         }
-        if hypot(d.x,d.y)<164 {beginAttemptIfNeeded();drag = atan2(d.y,d.x);return}
+        if abs(p.y-44)<16 && abs(p.x-321)<44 {showMenu(.hearts);return}
+        if abs(p.y-Board.powerCenter(0).y)<32 {
+            for power in Power.allCases where abs(p.x-Board.powerCenter(power.rawValue).x)<46 {tapPower(power)}
+            return
+        }
+        if hypot(d.x,d.y)<164 {
+            if selectedPower == .giant {board.warn("Tap an elephant below")}
+            beginAttemptIfNeeded();drag = atan2(d.y,d.x);return
+        }
+        let giant = selectedPower == .giant
+        if selectedPower != nil && !giant {selectedPower = nil}
         if abs(p.y-Level.dock(1).y)<42 {
             for i in g.delivered.indices where abs(p.x-Level.dock(i).x)<51 {
                 // An elephant cannot be tapped while it is still moving up.
-                if g.arrival(i)>=1 && g.send(dock:i) {recordSend(fromStaging:false)}
+                guard g.delivered[i] != nil, g.arrival(i)>=1 else {continue}
+                if giant {useGiant(dock:i);continue}
+                guard g.available>0 else {board.warn("No free tray. Wait for one to return");continue}
+                guard takeHeart() else {return}
+                if g.send(dock:i) {recordSend(fromStaging:false)}
             }
         }
         if abs(p.y-572)<47, let slot = g.stage.indices.min(by:{
             abs(g.stagePosition($0).x-p.x)<abs(g.stagePosition($1).x-p.x)
-        }), abs(g.stagePosition(slot).x-p.x)<44 {
+        }), abs(g.stagePosition(slot).x-p.x)<Level.stageSpacing(g.stage.count)/2, let parked = g.stage[slot],
+           parked.age>=g.t.returnTime {
+            if giant {useGiant(slot:slot);return}
+            guard g.available>0 else {board.warn("No free tray. Wait for one to return");return}
+            guard takeHeart() else {return}
             if g.send(slot) {recordSend(fromStaging:true)}
         }
     }
+
+    /// Starting a level costs a heart, unless it is a tutorial level or already paid.
+    private func takeHeart()->Bool {
+        if heartTaken || g.number<=Hearts.freeThrough || demo {return true}
+        if hearts.take() {heartTaken = true;return true}
+        showMenu(.hearts)
+        return false
+    }
+
+    static func clock(_ seconds:TimeInterval)->String {
+        let s = Int(seconds.rounded(.up))
+        return String(format:"%d:%02d",s/60,s%60)
+    }
+
+    private func updateHud(){
+        let count = hearts.count
+        board.hearts = count
+        board.heartTimer = hearts.nextIn.map{Self.clock($0)}
+        board.coinBalance = wallet.balance-(g.won != nil ? resultOverlay.unlanded(g):0)
+        if let picked = selectedPower, picked != .giant, g.time-selectedAt>3 {selectedPower = nil}
+        if g.ended {selectedPower = nil}
+        let used = [g.extraTray,g.extraSpace,g.giantUsed]
+        board.powers = Power.allCases.map { power in
+            Board.PowerSlot(unlocked:power.unlocked(at:g.number),used:used[power.rawValue],
+                            free:Power.isFree(power),selected:selectedPower==power,
+                            cost:power.cost,unlockLevel:power.unlockLevel)
+        }
+    }
+
+    private func tapPower(_ power:Power){
+        guard g.illustrated, !g.ended, !powerInProgress else {return}
+        guard power.unlocked(at:g.number) else {board.warn("\(power.title) unlocks at level \(power.unlockLevel)");return}
+        let used = [g.extraTray,g.extraSpace,g.giantUsed][power.rawValue]
+        guard !used else {board.warn("\(power.title) already used this level");return}
+        let free = Power.isFree(power)
+        guard free || wallet.balance>=power.cost else {showCoinShop();return}
+        if power == .giant {
+            selectedPower = selectedPower == .giant ? nil:.giant
+            return
+        }
+        // A paid power takes a second tap, so a stray touch never spends coins.
+        if free || (selectedPower == power && g.time-selectedAt<=3) {
+            selectedPower = nil
+            buy(power){ power == .tray ? $0.addTray() : $0.addSpace() }
+        } else {
+            selectedPower = power
+            selectedAt = g.time
+        }
+    }
+
+    private func useGiant(dock:Int? = nil,slot:Int? = nil){
+        let ok = dock.map{g.giantTarget(dock:$0)} ?? slot.map{g.giantTarget(slot:$0)} ?? false
+        guard ok else {board.warn("The giant needs an awake elephant");return}
+        selectedPower = nil
+        buy(.giant){ $0.giant(dock:dock,slot:slot) }
+    }
+
+    /// Pays for a power, or uses the free first one, then applies it to this run.
+    private func buy(_ power:Power,apply:@escaping (Level)->Bool){
+        guard takeHeart() else {return}
+        beginAttemptIfNeeded()
+        let level = g
+        if Power.isFree(power) {
+            if apply(level) {Power.useFree(power);recordPower(power,paid:false)}
+            return
+        }
+        powerInProgress = true
+        Task { @MainActor in
+            let paid = await wallet.spend(power.cost,source:"power_\(power)")
+            powerInProgress = false
+            guard paid else {showCoinShop();return}
+            if g === level && apply(level) {recordPower(power,paid:true)}
+            else {wallet.refund(power.cost,source:"power_\(power)")}
+        }
+    }
+
+    private func recordPower(_ power:Power,paid:Bool){
+        SandAnalytics.shared.log("power_used",["level_number":g.number,"power":"\(power)","paid":paid ? 1:0])
+    }
+
+    private func refillHearts(){
+        guard wallet.balance>=Hearts.refillCost else {showCoinShop();return}
+        Task { @MainActor in
+            if await wallet.spend(Hearts.refillCost,source:"hearts") {
+                hearts.fill()
+                resumeGame()
+            } else {showCoinShop()}
+        }
+    }
     private func handleResultTap(_ p:V) {
-        guard !paused, let ended = g.won ?? g.lost,
-              g.time-ended>0.9, abs(p.x-220)<140 else {return}
-        let rescue = g.lost != nil && g.canRescue
-        let bonus = g.won != nil && board.rewardedWinAvailable && board.winCoins>0
-        let y = 356+650*pow(1-clamp((g.time-ended-0.22)/g.t.cardTime),3)
-            - 23*sin(.pi*clamp((g.time-ended-0.22)/g.t.cardTime))
-        if rescue && abs(p.y-(y+20))<24 {continueForCoins();return}
-        if rescue && board.rewardedRescueAvailable && abs(p.y-(y+61))<19 {offerVideo(.rescue);return}
-        if bonus && abs(p.y-(y+25))<24 {offerVideo(.winBonus);return}
-        let nextY = y+(rescue || bonus ? 100:59)
-        if abs(p.y-nextY)<24 {
+        guard !paused, let action = resultOverlay.action(at:p,g) else {return}
+        switch action {
+        case .rescueCoins: continueForCoins()
+        case .rescueVideo: offerVideo(.rescue)
+        case .bonusVideo: offerVideo(.winBonus)
+        case .next:
             if g.won != nil && SandAnalytics.shared.shouldAsk {showMenu(.analytics)}
             else {advanceAfterResult()}
         }

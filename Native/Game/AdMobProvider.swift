@@ -14,7 +14,7 @@ final class AdMobProvider:NSObject, RewardedAdProvider, FullScreenContentDelegat
         let loadedAt:Date
     }
 
-    private let placements:[RewardedAds.Placement] = [.rescue,.winBonus,.shopCoins]
+    private let placements:[RewardedAds.Placement] = [.rescue,.winBonus,.shopCoins,.hearts]
     private let mode = Bundle.main.object(forInfoDictionaryKey:"SandTideAdMode") as? String ?? "disabled"
     private let configuredUnits = Bundle.main.object(forInfoDictionaryKey:"SandTideAdUnits") as? [String:String] ?? [:]
     private var loaded:[RewardedAds.Placement:CachedAd] = [:]

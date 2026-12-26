@@ -117,7 +117,7 @@ for i in 0...Level.spaces {
     precondition((jam.lost != nil)==(i==Level.spaces))
 }
 precondition(!jam.send(0))
-print("Overflow checked on the fourth return")
+print("Overflow checked on the fifth return")
 let preservedMass = jam.mass
 let preservedDelivery = jam.delivered
 precondition(jam.canRescue && jam.rescue())
@@ -172,3 +172,39 @@ buried.belt.append(digger)
 for _ in 0..<600 where digger.left>0 {buried.step()}
 precondition(digger.left==0)
 print("Buried open sand stays collectable")
+
+// Powers last for one run: one extra tray, one extra space and one giant.
+let boosted = Level(t,quick:false,number:30)
+precondition(boosted.plates==Level.plates && boosted.addTray() && boosted.plates==Level.plates+1 && !boosted.addTray())
+precondition(boosted.available==Level.plates+1)
+precondition(boosted.addSpace() && boosted.stage.count==Level.spaces+1 && !boosted.addSpace())
+precondition(Level(t,quick:false,number:30).plates==Level.plates)
+let dock = boosted.delivered.indices.first{boosted.giantTarget(dock:$0)}!
+let color = boosted.delivered[dock]!, units = boosted.sizes[dock]
+let before = boosted.mass.reduce(0,+)
+precondition(boosted.giant(dock:dock) && !boosted.giant(dock:dock))
+precondition(boosted.mass.reduce(0,+)<before && boosted.colors.contains(color))
+print("Powers checked: tray, space and a giant that took \(units) units")
+
+// Hearts: a run takes one, a win returns it, one regrows every 30 minutes.
+let heartStore = UserDefaults(suiteName:"sand-hearts-test")!
+heartStore.removePersistentDomain(forName:"sand-hearts-test")
+var clock = Date(timeIntervalSince1970:1_000_000)
+var hearts = Hearts(defaults:heartStore,now:{clock})
+precondition(hearts.count==5 && hearts.nextIn==nil)
+for _ in 0..<5 {precondition(hearts.take())}
+precondition(hearts.count==0 && !hearts.take() && hearts.nextIn==Hearts.refillSeconds)
+clock += 29*60
+precondition(hearts.count==0)
+clock += 61
+precondition(hearts.count==1 && abs(hearts.nextIn!-(30*60-1))<0.5)
+clock += 10*3600
+precondition(hearts.count==5 && hearts.nextIn==nil)
+precondition(hearts.take());hearts.give()
+precondition(hearts.count==5)
+precondition(hearts.take() && hearts.take());clock -= 3600
+precondition(hearts.count==3)
+hearts.fill()
+precondition(hearts.count==5)
+heartStore.removePersistentDomain(forName:"sand-hearts-test")
+print("Hearts checked")

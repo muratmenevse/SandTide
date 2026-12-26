@@ -10,7 +10,20 @@ let palette = [UIColor(red:0.255,green:0.73,blue:1,alpha:1),UIColor(red:1,green:
 final class Board: UIView {
     private let hub = V(220,272)
     var level: Level! {didSet {wallRevision = -1}}
-    static let logicalHeight:CGFloat = 822
+    static let logicalHeight:CGFloat = 882
+    /// Centers of the three power squares under Up Next.
+    static func powerCenter(_ i:Int)->V {V(Float(112+108*i),844)}
+    struct PowerSlot {
+        var unlocked = false, used = false, free = false, selected = false
+        var cost = 0, unlockLevel = 0
+    }
+    var powers = [PowerSlot](repeating:PowerSlot(),count:3)
+    var hearts = Hearts.max
+    var heartTimer:String?
+    /// A short orange line after a tap that did nothing, then it fades.
+    private(set) var warning:(text:String,at:Float)?
+    func warn(_ text:String){warning = (text,level.time)}
+    private var hintShown:(text:String,at:Float)?
     private var wallRevision = -1
     var coinBalance = 0
     var winCoins = 0
@@ -21,6 +34,7 @@ final class Board: UIView {
     private let gold = UIColor(red:1,green:0.78,blue:0.27,alpha:1)
     private let dockInk = UIColor(red:0.065,green:0.12,blue:0.23,alpha:1)
     private let dockEdge = UIColor(red:0.27,green:0.42,blue:0.60,alpha:1)
+    private let steel = UIColor(red:0.57,green:0.71,blue:0.86,alpha:1)
     static let previewY:Float = 775
     private var walls:UIImage?
     private func dividerPath(_ g:Level)->UIBezierPath {
@@ -196,16 +210,10 @@ final class Board: UIView {
         }
     }
     private func drawStaging(_ g:Level){
-        let frame = UIBezierPath(roundedRect:box(V(220,570),412,99),cornerRadius:24)
-        dockInk.setFill()
-        frame.fill()
-        dockEdge.setStroke()
-        frame.lineWidth = 1.4
-        frame.stroke()
-        let slotWidth:Float = 82
+        let slotWidth:Float = min(82,Level.stageSpacing(g.stage.count)-8)
         for i in g.stage.indices {
             let position = g.stagePosition(i)
-            let reserved = i==Level.spaces
+            let reserved = i>=Level.spaces
             let outline = UIBezierPath(roundedRect:box(position,slotWidth,82),cornerRadius:16)
             UIColor(red:0.13,green:0.21,blue:0.36,alpha:1).setFill()
             outline.fill()
@@ -216,15 +224,6 @@ final class Board: UIView {
         }
     }
     private func drawDeliveryRows(_ g:Level){
-        func panel(at y:Float,height:Float,alpha:CGFloat){
-            let frame = UIBezierPath(roundedRect:box(V(220,y),412,height),cornerRadius:18)
-            dockInk.withAlphaComponent(alpha).setFill()
-            frame.fill()
-            dockEdge.withAlphaComponent(alpha).setStroke()
-            frame.lineWidth = 1.4
-            frame.stroke()
-        }
-        panel(at:680,height:88,alpha:1)
         let incoming = g.upcoming
         text(incoming.isEmpty ? "LAST ELEPHANTS":"UP NEXT  ·  \(g.waitingCount) LEFT",V(220,743),12,
              UIColor(red:0.62,green:0.75,blue:0.90,alpha:1))
@@ -310,6 +309,91 @@ final class Board: UIView {
             ctx.restoreGState()
         }
     }
+    /// Hints show for a few seconds and fade. A failed tap shows an orange warning instead.
+    private func drawHint(_ g:Level,_ hint:String){
+        if let warning, g.time-warning.at<2.4 {
+            let fade = 1-clamp((g.time-warning.at-1.8)/0.6)
+            let pop = ease(clamp((g.time-warning.at)/0.12))
+            local(V(220,506),0,0.85+0.15*pop){
+                ctx.saveGState();ctx.setAlpha(CGFloat(fade))
+                let width = Float((warning.text as NSString).size(withAttributes:[.font:UIFont.systemFont(ofSize:15,weight:.heavy)]).width)+34
+                pill(.zero,width,30,UIColor.systemOrange,15)
+                text(warning.text,.zero,15,dockInk)
+                ctx.restoreGState()
+            }
+            return
+        }
+        if hintShown?.text != hint {hintShown = (hint,g.time)}
+        let age = g.time-(hintShown?.at ?? 0)
+        let fade = clamp(age/0.25)*(1-clamp((age-4)/0.6))
+        guard fade>0 else {return}
+        ctx.saveGState();ctx.setAlpha(CGFloat(fade))
+        text(hint,V(220,506),15)
+        ctx.restoreGState()
+    }
+    private func drawHearts(_ p:V){
+        let red = UIColor(red:1,green:0.36,blue:0.45,alpha:1)
+        pill(p,83,24,dockInk,12)
+        if let heart = UIImage(systemName:"heart.fill")?.withTintColor(red,renderingMode:.alwaysOriginal) {
+            heart.draw(in:box(p+V(-31,0),16,15))
+        }
+        let label = hearts>=Hearts.max ? "Full" : heartTimer.map{"\(hearts) · \($0)"} ?? String(hearts)
+        text(hearts>=Hearts.max ? "\(hearts)" : label,p+V(7,0),hearts>=Hearts.max ? 14:12,hearts>0 ? .white:.systemOrange)
+    }
+    /// Three squares under Up Next. Each power works once, for this level only.
+    private func drawPowers(_ g:Level){
+        guard g.illustrated else {return}
+        let icons = ["tray.full.fill","square.stack.3d.down.forward.fill","bolt.circle.fill"]
+        let names = ["TRAY","SPACE","GIANT"]
+        for (i,slot) in powers.enumerated() {
+            let p = Self.powerCenter(i)
+            let selected = slot.selected
+            let pulse:Float = selected ? 1+0.05*sin(g.time*9):1
+            local(p,0,pulse){
+                pill(.zero,88,58,selected ? gold.withAlphaComponent(0.25):UIColor(red:0.13,green:0.21,blue:0.36,alpha:1),16)
+                let outline = UIBezierPath(roundedRect:box(.zero,88,58),cornerRadius:16)
+                outline.lineWidth = selected ? 2.4:1.4
+                (selected ? gold:slot.unlocked && !slot.used ? dockEdge:dockEdge.withAlphaComponent(0.4)).setStroke()
+                outline.stroke()
+                ctx.saveGState()
+                if !slot.unlocked || slot.used {ctx.setAlpha(0.38)}
+                let tint = slot.unlocked ? (i==2 ? gold:UIColor.systemMint):steel
+                if let icon = UIImage(systemName:icons[i])?.withTintColor(tint,renderingMode:.alwaysOriginal) {
+                    let size = icon.size, k = 22/max(size.width,size.height)
+                    icon.draw(in:box(V(-24,-6),Float(size.width*k),Float(size.height*k)))
+                }
+                if i<2 {text("+1",V(12,-14),13,slot.unlocked ? .white:steel)}
+                text(names[i],V(12,i<2 ? 0:-7),10,slot.unlocked ? .white:steel)
+                ctx.restoreGState()
+                // Price, free, used or the level that unlocks it.
+                if !slot.unlocked {
+                    pill(V(0,18),66,17,dockInk,8.5)
+                    text("LEVEL \(slot.unlockLevel)",V(0,18),10,steel)
+                } else if slot.used {
+                    pill(V(0,18),66,17,dockInk,8.5)
+                    text("✓ USED",V(0,18),10,.systemMint)
+                } else if slot.free {
+                    pill(V(0,18),66,17,.systemMint,8.5)
+                    text("FREE",V(0,18),11,dockInk)
+                } else {
+                    pill(V(0,18),66,17,dockInk,8.5)
+                    Coin.draw(in:box(V(-14,18),12,12),context:ctx)
+                    text(String(slot.cost),V(6,18),11,gold)
+                }
+            }
+        }
+        if let burst = g.giantAt, g.time-burst.time<0.9, !UIAccessibility.isReduceMotionEnabled {
+            let k = (g.time-burst.time)/0.9
+            let u = unit(g.rotation), q = burst.at*((18+g.t.sandSpan)/126)
+            let center = hub+u*q.x+V(-u.y,u.x)*q.y
+            ctx.saveGState();ctx.setAlpha(CGFloat(1-k))
+            for j in 0..<14 {
+                let d = center+unit(Float(j)*tau/14)*(20+90*sqrt(k))
+                pill(d,9*(1-k)+2,9*(1-k)+2,j%2==0 ? palette[burst.color]:gold,5)
+            }
+            ctx.restoreGState()
+        }
+    }
     /// Says why the row is empty: the shift is done, or nothing is unlocked yet.
     private func drawShiftNotice(_ g:Level){
         let since = g.time-g.shiftAt
@@ -345,8 +429,8 @@ final class Board: UIView {
                 } else {pill(.zero,15,1.8,steel.withAlphaComponent(0.29))}
             }
         }
-        func slot(_ i:Int)->Float {end+t.beltGap*(Float(i)+0.5)/Float(Level.plates)}
-        for i in 0..<Level.plates {
+        func slot(_ i:Int)->Float {end+t.beltGap*(Float(i)+0.5)/Float(g.plates)}
+        for i in 0..<g.plates {
             let a = slot(i)
             local(hub+unit(a)*184.5,a) {
                 pill(.zero,44,9,UIColor.black.withAlphaComponent(0.23))
@@ -371,10 +455,15 @@ final class Board: UIView {
             pill(V(220+Float(i-3)*17,32),active ? 13:9,active ? 13:9,
                  active ? .systemYellow : i<g.number ? .systemMint : steel.withAlphaComponent(0.42),7)
         }}
-        text(String(g.belt.count)+" / "+String(Level.plates),V(321,44),18,.systemMint)
+        // Free trays, beside the trays themselves.
+        let trayLabel = hub+unit(Level.bridge+t.beltGap*0.5)*224
+        pill(trayLabel,58,36,dockInk.withAlphaComponent(0.9),12)
+        text(String(g.available)+"/"+String(g.plates),trayLabel+V(0,-5),15,g.available>0 ? .systemMint:.systemOrange)
+        text("TRAYS",trayLabel+V(0,10),8,steel)
         pill(V(321,17),83,24,dockInk,12)
         Coin.draw(in:box(V(290,17),17,17),context:ctx)
         text(String(coinBalance),V(327,17),14,gold)
+        drawHearts(V(321,44))
         drawStaging(g)
         drawDeliveryRows(g)
         for (i,item) in g.delivered.enumerated() {
@@ -468,15 +557,20 @@ final class Board: UIView {
                 pill(pos,size,size,j==0 ? .white:palette[b.side])
             }
         }
+        drawPowers(g)
         let hint:String
-        if g.available==0 {hint = "Wait for a tray to return"}
+        if powers[2].selected {hint = "Tap an awake elephant for the giant"}
+        else if let i = powers.prefix(2).firstIndex(where:{$0.selected}) {
+            hint = "Tap again: \(i==0 ? "+1 tray":"+1 space") for \(powers[i].cost) coins"
+        }
+        else if g.available==0 {hint = "Wait for a tray to return"}
         else if g.delivered.contains(where:{$0.map{g.asleep($0)} ?? false}) {hint = "Sleepy elephants wait until their sand opens"}
         else if let artHint = g.artHint {hint = artHint}
         else if g.stage.contains(where:{$0 != nil}) {hint = "Tap a parked elephant to send it again"}
         else if g.delivered.compactMap({$0}).count>1 {hint = "Choose an elephant"}
         else if g.belt.isEmpty {hint = g.number==1 ? "Tap the elephant to start" : "Tap an elephant or turn the wheel"}
         else {hint = "Turn the wheel to match the sand"}
-        if !g.ended {text(hint,V(220,506),15)}
+        if !g.ended {drawHint(g,hint)}
 
     }
 }

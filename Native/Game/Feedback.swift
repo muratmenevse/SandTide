@@ -98,6 +98,8 @@ final class Feedback {
             lastTap = now;tap(.pourTick)
         }
     }
+    /// A bright tick for each coin that reaches the balance.
+    func coin(){tap(.pourTick);play(10)}
     func handle(_ cue:Cue){
         let now = CACurrentMediaTime()
         switch cue {

@@ -123,29 +123,36 @@ final class CoinWallet {
     }
 
     @discardableResult
-    func spendForRescue() async -> Bool {
-        guard available, !settling, balance >= rescueCost else {return false}
-        if ledger.balance < rescueCost {
-            guard let server, let token = server.token else {return false}
+    func spendForRescue() async -> Bool {await spend(rescueCost,source:"rescue")}
+
+    /// Spends local coins first. The server releases at most 75 per request,
+    /// so a larger price may take more than one retry-safe pull.
+    @discardableResult
+    func spend(_ cost:Int, source:String) async -> Bool {
+        guard cost > 0, available, !settling, balance >= cost else {return false}
+        while ledger.balance < cost {
+            guard let server, let token = server.token, server.balance > 0 else {return false}
             if ledger.pendingDebit == nil {
                 var pending = ledger
-                pending.pendingDebit = RescueDebit(id:UUID(),token:token,cost:min(server.balance,rescueCost))
+                pending.pendingDebit = RescueDebit(id:UUID(),token:token,cost:min(server.balance,75))
                 guard persist(pending) else {return false}
             }
+            let before = ledger.balance
             do {try await settleDebit()} catch {return false}
+            guard ledger.balance > before else {return false}
         }
-        guard ledger.balance >= rescueCost else {return false}
         var updated = ledger
-        updated.balance -= rescueCost
+        updated.balance -= cost
         guard persist(updated) else {return false}
-        SandAnalytics.shared.coins(-rescueCost,source:"rescue",balance:balance)
+        SandAnalytics.shared.coins(-cost,source:source,balance:balance)
         return true
     }
 
-    /// Only call when a previously paid rescue failed to be applied.
-    func refundRescue() {
+    /// Only call when a paid rescue or power failed to be applied.
+    func refundRescue() {refund(rescueCost,source:"rescue")}
+    func refund(_ amount:Int, source:String) {
         var updated = ledger
-        if updated.credit(rescueCost), persist(updated) {SandAnalytics.shared.coins(rescueCost,source:"rescue_refund",balance:balance)}
+        if updated.credit(amount), persist(updated) {SandAnalytics.shared.coins(amount,source:source+"_refund",balance:balance)}
     }
 
     /// The caller invokes this only after the rewarded-ad service reports a completed view.
@@ -244,13 +251,14 @@ protocol RewardedAdProvider: AnyObject {
 @MainActor
 final class RewardedAds {
     enum Placement: String {
-        case rescue, winBonus, shopCoins
+        case rescue, winBonus, shopCoins, hearts
 
         var dailyLimit: Int {
             switch self {
             case .rescue: return 3
             case .winBonus: return 3
             case .shopCoins: return 4
+            case .hearts: return 3
             }
         }
     }
